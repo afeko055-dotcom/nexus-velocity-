@@ -15,6 +15,7 @@ const INITIAL_TELEMETRY: PrototypeTelemetry = {
   z: 8,
   speed: 0,
   grounded: true,
+  movementState: 'IDLE',
   cameraYawDeg: 0,
   cameraPitchDeg: 19,
   collidingWith: null,
@@ -277,6 +278,7 @@ export function ThreeCandidatePrototype() {
       hudAccum += dt;
       const stateChanged =
         player.grounded !== telemetryRef.current.grounded ||
+        player.movementState !== telemetryRef.current.movementState ||
         player.collidingWith !== telemetryRef.current.collidingWith;
       if (hudAccum >= 0.06 || stateChanged) {
         hudAccum = 0;
@@ -290,6 +292,7 @@ export function ThreeCandidatePrototype() {
           z: Number(player.position.z.toFixed(1)),
           speed: Number(speed.toFixed(1)),
           grounded: player.grounded,
+          movementState: player.movementState,
           cameraYawDeg: yawDeg,
           cameraPitchDeg: pitchDeg,
           collidingWith: player.collidingWith,
@@ -449,9 +452,15 @@ export function ThreeCandidatePrototype() {
             <span className="text-slate-400">STATE </span>
             <span
               data-testid="hud-state"
-              className={telemetry.grounded ? 'text-emerald-400' : 'text-amber-400'}
+              className={
+                telemetry.movementState === 'JUMP' || telemetry.movementState === 'FALL'
+                  ? 'text-amber-400'
+                  : telemetry.movementState === 'SPRINT'
+                    ? 'text-cyan-300'
+                    : 'text-emerald-400'
+              }
             >
-              {telemetry.grounded ? 'GROUNDED' : 'AIRBORNE'}
+              {telemetry.movementState}
             </span>
           </div>
           <div>

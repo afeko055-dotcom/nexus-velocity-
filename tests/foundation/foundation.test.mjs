@@ -28,3 +28,20 @@ test('package.json keeps Stage 02 candidate prototype isolated from game/runtime
   const runtimeEntries = fs.readdirSync(path.join(WORKSPACE_ROOT, 'game', 'runtime'));
   assert.deepEqual(runtimeEntries, ['.gitkeep'], 'game/runtime/ must stay empty except .gitkeep until Stage 02 decision');
 });
+
+test('Stage 02 Android CI evidence pipelines and Godot candidate remain isolated', () => {
+  const workflows = [
+    path.join(WORKSPACE_ROOT, '.github', 'workflows', 'stage02-threejs-android.yml'),
+    path.join(WORKSPACE_ROOT, '.github', 'workflows', 'stage02-godot-android.yml'),
+  ];
+  for (const workflow of workflows) {
+    assert.ok(fs.existsSync(workflow), `Missing Stage 02 workflow: ${path.basename(workflow)}`);
+  }
+
+  const godotCandidate = path.join(WORKSPACE_ROOT, 'prototypes', 'candidate-godot4');
+  assert.ok(fs.existsSync(path.join(godotCandidate, 'project.godot')), 'Missing Godot candidate project');
+  assert.ok(fs.existsSync(path.join(godotCandidate, 'export_presets.cfg')), 'Missing Godot Android export preset');
+
+  const runtimeEntries = fs.readdirSync(path.join(WORKSPACE_ROOT, 'game', 'runtime'));
+  assert.deepEqual(runtimeEntries, ['.gitkeep'], 'CI setup must not populate protected game/runtime');
+});

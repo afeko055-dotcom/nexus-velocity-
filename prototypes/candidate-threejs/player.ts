@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { AabbCollider, InputState } from './types';
+import { AabbCollider, InputState, KaiLocomotionState } from './types';
 
 export interface KaiPlayerController {
   root: THREE.Group;
   position: THREE.Vector3;
   velocity: THREE.Vector3;
   grounded: boolean;
+  movementState: KaiLocomotionState;
   collidingWith: string | null;
   update: (dt: number, input: InputState, cameraYaw: number, colliders: AabbCollider[]) => void;
   reset: () => void;
@@ -187,6 +188,8 @@ export function createKaiPlayer(): KaiPlayerController {
   let grounded = true;
   let walkCycle = 0;
   let collidingWith: string | null = null;
+  let movementState: KaiLocomotionState = 'IDLE';
+  let landingStateTimer = 0;
   let facingYaw = Math.PI; // Facing north (-Z) toward Nexus plaza
 
   root.position.copy(position);
@@ -234,6 +237,9 @@ export function createKaiPlayer(): KaiPlayerController {
     velocity,
     get grounded() {
       return grounded;
+    },
+    get movementState() {
+      return movementState;
     },
     get collidingWith() {
       return collidingWith;
@@ -313,10 +319,12 @@ export function createKaiPlayer(): KaiPlayerController {
         }
       }
 
+      const wasGrounded = grounded;
       if (nextY <= supportHeight) {
         nextY = supportHeight;
         velocity.y = 0;
         grounded = true;
+        if (!wasGrounded) landingStateTimer = 0.18;
       } else {
         grounded = false;
       }
@@ -325,13 +333,28 @@ export function createKaiPlayer(): KaiPlayerController {
       root.position.copy(position);
       actorVisual.rotation.y = facingYaw;
 
+      const planarSpeed = Math.hypot(velocity.x, velocity.z);
+      if (landingStateTimer > 0) {
+        landingStateTimer = Math.max(0, landingStateTimer - clampedDt);
+        movementState = 'LAND';
+      } else if (!grounded) {
+        movementState = velocity.y > 0.2 ? 'JUMP' : 'FALL';
+      } else if (planarSpeed < 0.35) {
+        movementState = 'IDLE';
+      } else if (planarSpeed >= MOVE_SPEED * 1.25) {
+        movementState = 'SPRINT';
+      } else if (planarSpeed >= 3.8) {
+        movementState = 'JOG';
+      } else {
+        movementState = 'WALK';
+      }
+
       // Contact shadow tracks support height underneath player
       contactShadow.position.y = Math.max(0.04, supportHeight - position.y + 0.04);
       const heightAboveSupport = Math.max(0, position.y - supportHeight);
       shadowMat.opacity = THREE.MathUtils.clamp(0.75 - heightAboveSupport * 0.15, 0.15, 0.75);
 
       // Procedural limb animation
-      const planarSpeed = Math.hypot(velocity.x, velocity.z);
       if (grounded && planarSpeed > 0.35) {
         walkCycle += clampedDt * planarSpeed * 1.9;
         const swing = Math.sin(walkCycle) * 0.65;

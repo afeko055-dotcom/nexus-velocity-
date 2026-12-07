@@ -1,0 +1,87 @@
+name: Stage 02 - Three.js Capacitor Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "main"
+    paths:
+      - "package.json"
+      - "vite.config.ts"
+      - "src/**"
+      - "prototypes/candidate-threejs/**"
+      - ".github/workflows/stage02-threejs-android.yml"
+  pull_request:
+    paths:
+      - "package.json"
+      - "vite.config.ts"
+      - "src/**"
+      - "prototypes/candidate-threejs/**"
+      - ".github/workflows/stage02-threejs-android.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      JAVA_VERSION: "17"
+      ANDROID_API_LEVEL: "35"
+      ANDROID_BUILD_TOOLS: "35.0.0"
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Install isolated Capacitor Android candidate dependencies
+        run: npm install --no-save @capacitor/cli@7.4.4 @capacitor/core@7.4.4 @capacitor/android@7.4.4
+
+      - name: Build Three.js web candidate
+        run: npm run build
+
+      - name: Add Capacitor Android shell
+        run: |
+          npx cap init "Nexus Velocity Stage 02" "com.nexusvelocity.stage02" --web-dir dist
+          npx cap add android
+          npx cap sync android
+
+      - name: Record dependency versions
+        run: |
+          node --version
+          npm --version
+          npx cap --version
+          java -version
+          sdkmanager --list_installed
+          git rev-parse HEAD > artifact-header.txt
+          git diff --stat >> artifact-header.txt
+
+      - name: Build debug APK
+        run: cd android && ./gradlew assembleDebug
+
+      - name: Upload build evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage02-threejs-capacitor-apk
+          if-no-files-found: error
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/logs/
+            artifact-header.txt

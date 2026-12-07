@@ -1,0 +1,75 @@
+name: Stage 02 - Godot 4 Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "main"
+    paths:
+      - "prototypes/candidate-godot4/**"
+      - ".github/workflows/stage02-godot-android.yml"
+  pull_request:
+    paths:
+      - "prototypes/candidate-godot4/**"
+      - ".github/workflows/stage02-godot-android.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: "4.3.1"
+      GODOT_RELEASE: "stable"
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;26.1.10909125"
+
+      - name: Install Godot 4 export toolchain
+        run: |
+          mkdir -p "$HOME/.local/bin" "$HOME/.config/godot/export_templates"
+          curl -fL "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64.zip" -o godot.zip
+          unzip -q godot.zip -d "$HOME/.local/bin"
+          mv "$HOME/.local/bin/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64" "$HOME/.local/bin/godot"
+          curl -fL "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_export_templates.tpz" -o templates.tpz
+          unzip -q templates.tpz -d "$HOME/.config/godot/export_templates"
+          mv "$HOME/.config/godot/export_templates/templates" "$HOME/.config/godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Verify toolchain versions
+        run: |
+          godot --version
+          java -version
+          sdkmanager --list_installed
+
+      - name: Import project
+        run: godot --headless --path prototypes/candidate-godot4 --editor --quit
+
+      - name: Export Android APK
+        run: godot --headless --path prototypes/candidate-godot4 --export-debug "Android" stage02-godot-debug.apk
+
+      - name: Preserve build evidence
+        run: |
+          git rev-parse HEAD > artifact-header.txt
+          sha256sum stage02-godot-debug.apk > stage02-godot-debug.apk.sha256
+
+      - name: Upload build evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: stage02-godot-android-apk
+          if-no-files-found: error
+          path: |
+            stage02-godot-debug.apk
+            stage02-godot-debug.apk.sha256
+            artifact-header.txt

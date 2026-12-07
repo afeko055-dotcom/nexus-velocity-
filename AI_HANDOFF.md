@@ -32,18 +32,19 @@ NEXUS VELOCITY is developed across multiple specialized AI tools without permane
 ## 2. Active Handoff Record (Canonical GitHub Connection & Baseline)
 
 - **Current Stage:** Stage 01 (`CONDITIONAL`), Stage 02 (`FAIL`), **Stage 02B (`BLOCKED`)**
-- **Current Task Owner:** Google AI Studio (Canonical Git Baseline & Governance Engineer)
+- **Stage 02 Evidence Work:** Reproducible GitHub Actions APK pipelines were added for the Three.js + Capacitor candidate and a minimal isolated Godot 4 candidate. The workflows are build/evidence infrastructure only and do not select or migrate the final runtime.
+- **Current Task Owner:** Copilot SDK in VS Code (Stage 02 Evidence Pipeline Engineer)
 - **Repository:** `https://github.com/afeko055-dotcom/nexus-velocity.git` (`origin` configured; verified empty remote prior to local baseline commit)
 - **Branch:** `main`
-- **Base Commit:** New initial canonical baseline commit on `main` *(Previous Git history such as `bfc6ae6` was unavailable after container snapshot restore and was NOT recovered; verify current local SHA via `git rev-parse --short HEAD`)*
-- **Assigned Task:** Connect existing verified NEXUS VELOCITY workspace to canonical GitHub repository `https://github.com/afeko055-dotcom/nexus-velocity`, preserve `.gitignore` & secret exclusions, commit the new baseline on `main`, and push/verify without overwriting remote history or beginning Stage 02B/03.
+- **Base Commit:** `fb96dcc` (`chore: configure repository foundation and artifacts`)
+- **Assigned Task:** Establish reproducible Stage 02 Android CI build/evidence infrastructure for both viable runtime candidates; preserve engine neutrality and do not migrate `game/runtime/` or mark Stage 02 complete.
 - **Files Changed:**
-  - *Modified:* `.gitignore` (added `.aistudio/` internal session storage exclusion), `README.md`, `STAGE_TRACKER.md`, `DECISIONS.md`, `AI_HANDOFF.md`
-  - *Restored via `init:dirs`:* `builds/development/.gitkeep`, `builds/releases/.gitkeep`
-- **Tests Performed:** `npm run validate`, `npm run test:foundation`, `npm run lint`, `npm run build`, `git ls-remote`, secret pattern scan, and `git status` / `git commit` / `git push` verification.
-- **Test Results:** See final Stage 02B-blocked GitHub connection report for exact baseline commit SHA and `git push` authentication status.
+  - *Modified:* `AI_HANDOFF.md`, `STAGE_TRACKER.md`, `index.html`, existing Three.js candidate files, `tests/foundation/foundation.test.mjs`, and `tools/validation/validate-foundation.mjs`
+  - *Added:* `.github/workflows/stage02-threejs-android.yml`, `.github/workflows/stage02-godot-android.yml`, isolated Godot 4 candidate files, and `docs/android/STAGE02_DEVICE_EVIDENCE_TEMPLATE.md`
+- **Tests Performed:** `npm run validate`, `npm run test:foundation`, `npm run lint`, and `npm run build`.
+- **Test Results:** Foundation validator passed 41/41, foundation tests passed 6/6, TypeScript type-check passed, and the Vite production build passed.
 - **Limitations:**
-  - Previous Git commit history was lost on snapshot restoration (`ENV-005`) and could not be recovered locally.
-  - Non-interactive sandbox has no GitHub PAT or SSH key (`~/.ssh`, `~/.git-credentials`, `gh` absent); pushing `main` to `https://github.com/afeko055-dotcom/nexus-velocity.git` requires user GitHub authorization.
-  - `ENV-004` (missing Godot 4, JDK, Gradle, Android SDK, physical Android device) keeps Stage 02 `FAIL` and Stage 02B `BLOCKED`.
-- **Exact Next Action:** Authorize and complete `git push -u origin main` to `https://github.com/afeko055-dotcom/nexus-velocity.git`, verify remote clean `git clone`, complete external Android `.apk` & hardware benchmarks, and obtain independent Stage 01/Stage 02 approval before Stage 02B.
+  - The source changes in this handoff are CI infrastructure only; they do not constitute Android artifact or physical-device evidence.
+  - `ENV-004` remains unresolved: this environment did not produce candidate APK/AAB artifacts or physical-device evidence.
+  - The GitHub Actions workflows require authenticated repository execution and separate physical-device validation.
+- **Exact Next Action:** Commit the verified source changes, run both Stage 02 workflows, archive APK SHA-256 hashes and build logs, test both candidates on a physical Android device, and complete `STAGE02_DEVICE_EVIDENCE_TEMPLATE.md` before any runtime recommendation or stage closure.

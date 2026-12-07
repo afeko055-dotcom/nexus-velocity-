@@ -1,0 +1,19 @@
+; Engine configuration file.
+; It's best edited using the editor.
+
+config_version=5
+
+[application]
+
+config/name="Nexus Velocity Stage 02 Candidate"
+run/main_scene="res://main.tscn"
+
+[display]
+
+window/handheld/orientation=3
+window/stretch/mode="canvas_items"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const REQUIRED_ROOT_DOCS = [
   'README.md',
@@ -343,7 +344,7 @@ export function validateFoundation(rootDir) {
 }
 
 const isDirectExecution =
-  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 
 if (isDirectExecution) {
   const { rootDir } = parseArgs(process.argv.slice(2));

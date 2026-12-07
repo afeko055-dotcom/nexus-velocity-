@@ -16,11 +16,21 @@ export interface PrototypeTelemetry {
   z: number;
   speed: number;
   grounded: boolean;
+  movementState: KaiLocomotionState;
   cameraYawDeg: number;
   cameraPitchDeg: number;
   collidingWith: string | null;
   rendererBackend: 'GPU WebGL2' | 'Software WebGL';
 }
+
+export type KaiLocomotionState =
+  | 'IDLE'
+  | 'WALK'
+  | 'JOG'
+  | 'SPRINT'
+  | 'JUMP'
+  | 'FALL'
+  | 'LAND';
 
 export interface InputState {
   keys: Record<string, boolean>;
