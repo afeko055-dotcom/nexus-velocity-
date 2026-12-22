@@ -1,6 +1,7 @@
 # NEXUS VELOCITY — System Architecture
 
-> **Stage:** 01 (Foundation)  
+> **Stage:** 01 (Foundation — `CONDITIONAL`) / Stage 02 (`FAIL`, `Stage 02B BLOCKED`)  
+> **Canonical Repository:** `https://github.com/afeko055-dotcom/nexus-velocity-.git` (`main`, remote `fb96dccfa81c09889cecdb3747648418d577eb73`)  
 > **Runtime Decision Status:** **UNDECIDED — DEFERRED TO STAGE 02**
 
 ---
@@ -29,7 +30,7 @@ In Stage 01, the repository contains **no game engine or gameplay runtime**. The
 - **Stage 02 Completion Criteria Remaining:**
   1. Standalone Android `.apk`/`.aab` build & startup verification on real toolchain (`ENV-004`).
   2. Physical Android device GPU / memory / thermal test (or documented CI/device sign-off).
-  3. Formal approval locking `UNRESOLVED-01` in `DECISIONS.md` and canonical Git sync (`ENV-005`).
+  3. Formal approval locking `UNRESOLVED-01` in `DECISIONS.md` and publishing reconciled local commits onto `https://github.com/afeko055-dotcom/nexus-velocity-.git` (`main`, remote base `fb96dcc`, reconciled with local baseline `345ed9a` in `29b0662`).
 
 ---
 

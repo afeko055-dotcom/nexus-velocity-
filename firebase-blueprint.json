@@ -1,0 +1,168 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Authenticated player profile, athlete appearance, equipped items, coins, XP, rating, and per-sport career statistics.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "nationality": { "type": "string", "minLength": 2, "maxLength": 3 },
+        "dominantHand": { "type": "string", "enum": ["right", "left"] },
+        "preferredSport": { "type": "string", "enum": ["tennis", "soccer", "basketball", "badminton", "volleyball", "golf"] },
+        "playingPosition": { "type": "string", "maxLength": 24 },
+        "coins": { "type": "number" },
+        "xp": { "type": "number" },
+        "level": { "type": "number" },
+        "rating": { "type": "number" },
+        "wins": { "type": "number" },
+        "losses": { "type": "number" },
+        "appearance": { "type": "object" },
+        "equipped": { "type": "object" },
+        "sportStats": { "type": "object" },
+        "savedPresets": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "nationality", "dominantHand", "preferredSport", "coins", "xp", "level", "rating", "wins", "losses", "appearance", "equipped", "sportStats", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Owned sports equipment or cosmetic item purchased by the player.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "selectedColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "purchasedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "itemId", "selectedColor", "purchasedAt"]
+    },
+    "MatchResult": {
+      "title": "MatchResult",
+      "description": "Completed match record belonging to a player.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sport": { "type": "string", "enum": ["tennis", "soccer", "basketball", "badminton", "volleyball", "golf"] },
+        "mode": { "type": "string", "enum": ["ai", "ranked", "casual", "tournament", "online"] },
+        "opponentName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "playerScore": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "opponentScore": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "won": { "type": "boolean" },
+        "xpEarned": { "type": "number" },
+        "coinsEarned": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "sport", "mode", "opponentName", "playerScore", "opponentScore", "won", "xpEarned", "coinsEarned", "createdAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII leaderboard entry separated from private user profile data.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "nationality": { "type": "string", "minLength": 2, "maxLength": 3 },
+        "preferredSport": { "type": "string", "enum": ["tennis", "soccer", "basketball", "badminton", "volleyball", "golf"] },
+        "level": { "type": "number" },
+        "rating": { "type": "number" },
+        "wins": { "type": "number" },
+        "losses": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "nationality", "preferredSport", "level", "rating", "wins", "losses", "updatedAt"]
+    },
+    "Tournament": {
+      "title": "Tournament",
+      "description": "User-created or seasonal competition across a specific sport.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 48 },
+        "sport": { "type": "string", "enum": ["tennis", "soccer", "basketball", "badminton", "volleyball", "golf"] },
+        "format": { "type": "string", "enum": ["elimination", "round_robin"] },
+        "tier": { "type": "string", "enum": ["local", "national", "international", "championship", "private"] },
+        "creatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "maxPlayers": { "type": "number" },
+        "entryFee": { "type": "number" },
+        "prizeCoins": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "active", "completed"] },
+        "entryCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "sport", "format", "tier", "creatorId", "creatorName", "maxPlayers", "entryFee", "prizeCoins", "status", "entryCount", "createdAt", "updatedAt"]
+    },
+    "TournamentEntry": {
+      "title": "TournamentEntry",
+      "description": "Player registration inside a tournament subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "nationality": { "type": "string", "minLength": 2, "maxLength": 3 },
+        "rating": { "type": "number" },
+        "wins": { "type": "number" },
+        "eliminated": { "type": "boolean" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "nationality", "rating", "wins", "eliminated", "joinedAt"]
+    },
+    "MultiplayerRoom": {
+      "title": "MultiplayerRoom",
+      "description": "Online room connecting real authenticated players with discrete shot and score state sync.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "minLength": 6, "maxLength": 8, "pattern": "^[A-Z0-9]+$" },
+        "sport": { "type": "string", "enum": ["tennis", "soccer", "basketball", "badminton", "volleyball", "golf"] },
+        "mode": { "type": "string", "enum": ["casual", "ranked", "private"] },
+        "isPublic": { "type": "boolean" },
+        "hostId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "guestId": { "type": "string", "maxLength": 128 },
+        "guestName": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["waiting", "playing", "finished"] },
+        "hostScore": { "type": "number" },
+        "guestScore": { "type": "number" },
+        "turn": { "type": "string", "enum": ["host", "guest"] },
+        "winnerId": { "type": "string", "maxLength": 128 },
+        "lastAction": { "type": "string", "maxLength": 120 },
+        "actionSeq": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomCode", "sport", "mode", "isPublic", "hostId", "hostName", "status", "hostScore", "guestScore", "turn", "actionSeq", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/playerProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Private owner-scoped athlete profile and career progression."
+    },
+    "/playerInventory/{userId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Master-gated owned store items per player."
+    },
+    "/matchResults/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchResult" },
+      "description": "Owner-scoped completed match history."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII global ranking entries."
+    },
+    "/tournaments/{tournamentId}": {
+      "schema": { "$ref": "#/entities/Tournament" },
+      "description": "Persistent tournaments."
+    },
+    "/tournaments/{tournamentId}/entries/{userId}": {
+      "schema": { "$ref": "#/entities/TournamentEntry" },
+      "description": "Tournament registrations subcollection."
+    },
+    "/multiplayerRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/MultiplayerRoom" },
+      "description": "Real online player rooms with discrete turn/shot sync."
+    }
+  }
+}

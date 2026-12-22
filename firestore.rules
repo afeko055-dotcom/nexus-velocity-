@@ -1,0 +1,327 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidSport(s) {
+      return s in ['tennis', 'soccer', 'basketball', 'badminton', 'volleyball', 'golf'];
+    }
+
+    function isValidPlayerProfile(data) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'nationality', 'dominantHand', 'preferredSport',
+          'coins', 'xp', 'level', 'rating', 'wins', 'losses',
+          'appearance', 'equipped', 'sportStats', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'nationality', 'dominantHand', 'preferredSport',
+          'playingPosition', 'coins', 'xp', 'level', 'rating', 'wins', 'losses',
+          'appearance', 'equipped', 'sportStats', 'savedPresets', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32
+        && data.nationality is string && data.nationality.size() >= 2 && data.nationality.size() <= 3
+        && data.dominantHand in ['right', 'left']
+        && isValidSport(data.preferredSport)
+        && (!('playingPosition' in data) || (data.playingPosition is string && data.playingPosition.size() <= 24))
+        && data.coins is number && data.coins >= 0 && data.coins <= 1000000
+        && data.xp is number && data.xp >= 0 && data.xp <= 10000000
+        && data.level is number && data.level >= 1 && data.level <= 200
+        && data.rating is number && data.rating >= 100 && data.rating <= 5000
+        && data.wins is number && data.wins >= 0
+        && data.losses is number && data.losses >= 0
+        && data.appearance is map && data.appearance.keys().size() <= 20
+        && data.equipped is map && data.equipped.keys().size() <= 20
+        && data.sportStats is map && data.sportStats.keys().size() <= 10
+        && (!('savedPresets' in data) || (data.savedPresets is list && data.savedPresets.size() <= 5));
+    }
+
+    function isValidInventoryItem(data, itemId) {
+      return data.keys().hasAll(['ownerId', 'itemId', 'selectedColor', 'purchasedAt'])
+        && data.keys().hasOnly(['ownerId', 'itemId', 'selectedColor', 'purchasedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.itemId is string && data.itemId == itemId && data.itemId.size() <= 64
+        && data.selectedColor is string && data.selectedColor.size() >= 4 && data.selectedColor.size() <= 16;
+    }
+
+    function isValidMatchResult(data) {
+      return data.keys().hasAll([
+          'ownerId', 'sport', 'mode', 'opponentName',
+          'playerScore', 'opponentScore', 'won', 'xpEarned', 'coinsEarned', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'sport', 'mode', 'opponentName',
+          'playerScore', 'opponentScore', 'won', 'xpEarned', 'coinsEarned', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && isValidSport(data.sport)
+        && data.mode in ['ai', 'ranked', 'casual', 'tournament', 'online']
+        && data.opponentName is string && data.opponentName.size() >= 1 && data.opponentName.size() <= 40
+        && data.playerScore is string && data.playerScore.size() >= 1 && data.playerScore.size() <= 24
+        && data.opponentScore is string && data.opponentScore.size() >= 1 && data.opponentScore.size() <= 24
+        && data.won is bool
+        && data.xpEarned is number && data.xpEarned >= 0 && data.xpEarned <= 2000
+        && data.coinsEarned is number && data.coinsEarned >= 0 && data.coinsEarned <= 5000;
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'nationality', 'preferredSport',
+          'level', 'rating', 'wins', 'losses', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'nationality', 'preferredSport',
+          'level', 'rating', 'wins', 'losses', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32
+        && data.nationality is string && data.nationality.size() >= 2 && data.nationality.size() <= 3
+        && isValidSport(data.preferredSport)
+        && data.level is number && data.level >= 1 && data.level <= 200
+        && data.rating is number && data.rating >= 100 && data.rating <= 5000
+        && data.wins is number && data.wins >= 0
+        && data.losses is number && data.losses >= 0;
+    }
+
+    function isValidTournament(data) {
+      return data.keys().hasAll([
+          'title', 'sport', 'format', 'tier', 'creatorId', 'creatorName',
+          'maxPlayers', 'entryFee', 'prizeCoins', 'status', 'entryCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'sport', 'format', 'tier', 'creatorId', 'creatorName',
+          'maxPlayers', 'entryFee', 'prizeCoins', 'status', 'entryCount', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 48
+        && isValidSport(data.sport)
+        && data.format in ['elimination', 'round_robin']
+        && data.tier in ['local', 'national', 'international', 'championship', 'private']
+        && data.creatorId is string && data.creatorId.size() <= 128
+        && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 32
+        && data.maxPlayers is number && data.maxPlayers >= 2 && data.maxPlayers <= 64
+        && data.entryFee is number && data.entryFee >= 0 && data.entryFee <= 10000
+        && data.prizeCoins is number && data.prizeCoins >= 0 && data.prizeCoins <= 100000
+        && data.status in ['open', 'active', 'completed']
+        && data.entryCount is number && data.entryCount >= 0 && data.entryCount <= data.maxPlayers;
+    }
+
+    function isValidTournamentEntry(data, userId) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'nationality', 'rating', 'wins', 'eliminated', 'joinedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'nationality', 'rating', 'wins', 'eliminated', 'joinedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32
+        && data.nationality is string && data.nationality.size() >= 2 && data.nationality.size() <= 3
+        && data.rating is number && data.rating >= 100 && data.rating <= 5000
+        && data.wins is number && data.wins >= 0 && data.wins <= 64
+        && data.eliminated is bool;
+    }
+
+    function isValidMultiplayerRoom(data) {
+      return data.keys().hasAll([
+          'roomCode', 'sport', 'mode', 'isPublic', 'hostId', 'hostName',
+          'status', 'hostScore', 'guestScore', 'turn', 'actionSeq', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomCode', 'sport', 'mode', 'isPublic', 'hostId', 'hostName',
+          'guestId', 'guestName', 'status', 'hostScore', 'guestScore', 'turn',
+          'winnerId', 'lastAction', 'actionSeq', 'createdAt', 'updatedAt'
+        ])
+        && data.roomCode is string && data.roomCode.size() >= 6 && data.roomCode.size() <= 8 && data.roomCode.matches('^[A-Z0-9]+$')
+        && isValidSport(data.sport)
+        && data.mode in ['casual', 'ranked', 'private']
+        && data.isPublic is bool
+        && data.hostId is string && data.hostId.size() <= 128
+        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 32
+        && (!('guestId' in data) || (data.guestId is string && data.guestId.size() <= 128))
+        && (!('guestName' in data) || (data.guestName is string && data.guestName.size() <= 32))
+        && data.status in ['waiting', 'playing', 'finished']
+        && data.hostScore is number && data.hostScore >= 0 && data.hostScore <= 999
+        && data.guestScore is number && data.guestScore >= 0 && data.guestScore <= 999
+        && data.turn in ['host', 'guest']
+        && (!('winnerId' in data) || (data.winnerId is string && data.winnerId.size() <= 128))
+        && (!('lastAction' in data) || (data.lastAction is string && data.lastAction.size() <= 120))
+        && data.actionSeq is number && data.actionSeq >= 0;
+    }
+
+    // 1. Private owner-scoped athlete profiles
+    match /playerProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow create: if isVerified() && isValidId(userId) && userId == request.auth.uid
+        && isValidPlayerProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && userId == request.auth.uid
+        && isValidPlayerProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'nationality', 'dominantHand', 'preferredSport', 'playingPosition',
+          'coins', 'xp', 'level', 'rating', 'wins', 'losses',
+          'appearance', 'equipped', 'sportStats', 'savedPresets', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 2. Master-gated player store inventory
+    match /playerInventory/{userId}/items/{itemId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(itemId) && userId == request.auth.uid;
+      allow list: if isSignedIn() && userId == request.auth.uid;
+      allow create: if isVerified() && isValidId(userId) && isValidId(itemId) && userId == request.auth.uid
+        && isValidInventoryItem(incoming(), itemId)
+        && incoming().purchasedAt == request.time
+        && exists(/databases/$(database)/documents/playerProfiles/$(userId));
+      allow update: if isVerified() && isValidId(userId) && isValidId(itemId) && userId == request.auth.uid
+        && isValidInventoryItem(incoming(), itemId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().itemId == existing().itemId
+        && incoming().purchasedAt == existing().purchasedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['selectedColor']);
+      allow delete: if false;
+    }
+
+    // 3. Owner-scoped match results history
+    match /matchResults/{matchId} {
+      allow get: if isSignedIn() && isValidId(matchId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(matchId)
+        && isValidMatchResult(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 4. Public non-PII global leaderboard
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if resource.data.rating >= 100;
+      allow create: if isVerified() && isValidId(userId) && userId == request.auth.uid
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && userId == request.auth.uid
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'nationality', 'preferredSport', 'level', 'rating', 'wins', 'losses', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 5. Tournaments + registrations subcollection
+    match /tournaments/{tournamentId} {
+      allow get: if isSignedIn() && isValidId(tournamentId)
+        && (existing().tier != 'private' || existing().creatorId == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.tier != 'private' || resource.data.creatorId == request.auth.uid);
+      allow create: if isVerified() && isValidId(tournamentId)
+        && isValidTournament(incoming())
+        && incoming().creatorId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().entryCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(tournamentId)
+        && existing().status != 'completed'
+        && isValidTournament(incoming())
+        && incoming().creatorId == existing().creatorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['entryCount', 'updatedAt'])
+            && incoming().entryCount == existing().entryCount + 1)
+          ||
+          (existing().creatorId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if false;
+
+      match /entries/{userId} {
+        allow get: if isSignedIn() && isValidId(tournamentId) && isValidId(userId)
+          && exists(/databases/$(database)/documents/tournaments/$(tournamentId));
+        allow list: if isSignedIn()
+          && exists(/databases/$(database)/documents/tournaments/$(tournamentId));
+        allow create: if isVerified() && isValidId(tournamentId) && isValidId(userId)
+          && userId == request.auth.uid
+          && isValidTournamentEntry(incoming(), userId)
+          && incoming().joinedAt == request.time
+          && get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.status == 'open'
+          && getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)).data.entryCount
+             == get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.entryCount + 1;
+        allow update: if isVerified() && isValidId(tournamentId) && isValidId(userId)
+          && isValidTournamentEntry(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().joinedAt == existing().joinedAt
+          && (userId == request.auth.uid
+            || get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.creatorId == request.auth.uid)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['wins', 'eliminated']);
+        allow delete: if false;
+      }
+    }
+
+    // 6. Real Online Multiplayer Rooms (connects real signed-in players only)
+    match /multiplayerRooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId)
+        && (existing().isPublic == true || existing().hostId == request.auth.uid || existing().guestId == request.auth.uid || existing().status == 'waiting');
+      allow list: if isSignedIn()
+        && (resource.data.isPublic == true || resource.data.hostId == request.auth.uid || resource.data.guestId == request.auth.uid || resource.data.status == 'waiting');
+      allow create: if isVerified() && isValidId(roomId)
+        && isValidMultiplayerRoom(incoming())
+        && incoming().hostId == request.auth.uid
+        && incoming().status == 'waiting'
+        && incoming().hostScore == 0
+        && incoming().guestScore == 0
+        && incoming().actionSeq == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(roomId)
+        && existing().status != 'finished'
+        && isValidMultiplayerRoom(incoming())
+        && incoming().hostId == existing().hostId
+        && incoming().roomCode == existing().roomCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Guest joins open waiting room
+          (existing().status == 'waiting'
+            && existing().hostId != request.auth.uid
+            && incoming().guestId == request.auth.uid
+            && incoming().status == 'playing'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['guestId', 'guestName', 'status', 'updatedAt']))
+          ||
+          // Action: Host or joined guest syncs shot/score/turn
+          (existing().status == 'playing'
+            && (existing().hostId == request.auth.uid || existing().guestId == request.auth.uid)
+            && incoming().actionSeq == existing().actionSeq + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['hostScore', 'guestScore', 'turn', 'lastAction', 'actionSeq', 'updatedAt']))
+          ||
+          // Action: Finish match
+          ((existing().hostId == request.auth.uid || existing().guestId == request.auth.uid)
+            && incoming().status == 'finished'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'winnerId', 'hostScore', 'guestScore', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+  }
+}

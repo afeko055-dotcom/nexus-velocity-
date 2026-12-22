@@ -32,19 +32,18 @@ NEXUS VELOCITY is developed across multiple specialized AI tools without permane
 ## 2. Active Handoff Record (Canonical GitHub Connection & Baseline)
 
 - **Current Stage:** Stage 01 (`CONDITIONAL`), Stage 02 (`FAIL`), **Stage 02B (`BLOCKED`)**
-- **Stage 02 Evidence Work:** Reproducible GitHub Actions APK pipelines were added for the Three.js + Capacitor candidate and a minimal isolated Godot 4 candidate. The workflows are build/evidence infrastructure only and do not select or migrate the final runtime.
-- **Current Task Owner:** Copilot SDK in VS Code (Stage 02 Evidence Pipeline Engineer)
-- **Repository:** `https://github.com/afeko055-dotcom/nexus-velocity.git` (`origin` configured; verified empty remote prior to local baseline commit)
+- **Current Task Owner:** Google AI Studio (Canonical Git Baseline & Governance Engineer)
+- **Repository:** `https://github.com/afeko055-dotcom/nexus-velocity-.git` (`origin` configured and tracking `origin/main`)
 - **Branch:** `main`
-- **Base Commit:** `fb96dcc` (`chore: configure repository foundation and artifacts`)
-- **Assigned Task:** Establish reproducible Stage 02 Android CI build/evidence infrastructure for both viable runtime candidates; preserve engine neutrality and do not migrate `game/runtime/` or mark Stage 02 complete.
+- **Base Commit:** Remote `origin/main` at `fb96dccfa81c09889cecdb3747648418d577eb73` (`fb96dcc`, parent `c1cd771`); local `main` reconciles `fb96dcc` and local baseline `345ed9a6c9b000f00fe489e792da9f7141203b89` via merge commit `29b0662db429ea3939734f8362bf41fb35541c3d` *(Pre-restore history such as `bfc6ae6` was unavailable after container snapshot restore and was NOT recovered)*
+- **Assigned Task:** Formally adopt `https://github.com/afeko055-dotcom/nexus-velocity-.git` as the single canonical repository, update all governance/architecture/handover docs, reconcile local `345ed9a` with remote `fb96dcc` without force-pushing or discarding history, verify `builds/*/.gitkeep` reproducibility, run full checks, and verify a clean remote clone without starting Stage 02B/03.
 - **Files Changed:**
-  - *Modified:* `AI_HANDOFF.md`, `STAGE_TRACKER.md`, `index.html`, existing Three.js candidate files, `tests/foundation/foundation.test.mjs`, and `tools/validation/validate-foundation.mjs`
-  - *Added:* `.github/workflows/stage02-threejs-android.yml`, `.github/workflows/stage02-godot-android.yml`, isolated Godot 4 candidate files, and `docs/android/STAGE02_DEVICE_EVIDENCE_TEMPLATE.md`
-- **Tests Performed:** `npm run validate`, `npm run test:foundation`, `npm run lint`, and `npm run build`.
-- **Test Results:** Foundation validator passed 41/41, foundation tests passed 6/6, TypeScript type-check passed, and the Vite production build passed.
+  - *Modified:* `.gitignore` (`.aistudio/` exclusion), `README.md`, `ARCHITECTURE.md`, `COMPLETED_FEATURES.md`, `STAGE_TRACKER.md`, `DECISIONS.md`, `AI_HANDOFF.md`, `KNOWN_BUGS.md`, `TEST_PLAN.md`, `docs/development/STAGE_01_SETUP.md`
+  - *Restored & Reproducible via `init:dirs`:* `builds/development/.gitkeep`, `builds/releases/.gitkeep`
+- **Tests Performed:** `npm run validate`, `npm run test:foundation`, `npm run lint`, `npm run build`, `git merge-base --is-ancestor`, `git ls-remote origin`, and clean remote `git clone https://github.com/afeko055-dotcom/nexus-velocity-.git` verification.
+- **Test Results:** Local validation (`41/41`), foundation tests (`5/5`), lint (`tsc --noEmit`), and Vite build pass (`exit 0`). Clean remote clone (`fb96dcc`) passes `bun install --frozen-lockfile`, `npm run validate` (`41/41` with `builds/*/.gitkeep` auto-recreated by `prevalidate`), `npm run test:foundation` (`5/5`), `npm run lint`, and `npm run build`.
 - **Limitations:**
-  - The source changes in this handoff are CI infrastructure only; they do not constitute Android artifact or physical-device evidence.
-  - `ENV-004` remains unresolved: this environment did not produce candidate APK/AAB artifacts or physical-device evidence.
-  - The GitHub Actions workflows require authenticated repository execution and separate physical-device validation.
-- **Exact Next Action:** Commit the verified source changes, run both Stage 02 workflows, archive APK SHA-256 hashes and build logs, test both candidates on a physical Android device, and complete `STAGE02_DEVICE_EVIDENCE_TEMPLATE.md` before any runtime recommendation or stage closure.
+  - Pre-restore Git commit history (`bfc6ae6`) was lost on snapshot restoration (`ENV-005`) and could not be recovered locally.
+  - Non-interactive sandbox has no GitHub PAT or SSH key (`~/.ssh`, `~/.git-credentials`, `gh` absent); `GIT_TERMINAL_PROMPT=0 git push origin main` exits `128`, so publishing post-`fb96dcc` local commits (`12bd325`, `29b0662`, and doc finalization) requires AI Studio GitHub Sync or an authenticated push.
+  - `ENV-004` (missing Godot 4, JDK, Gradle, Android SDK, physical Android device) keeps Stage 02 `FAIL` and Stage 02B `BLOCKED`.
+- **Exact Next Action:** Sync the finalized governance docs to `https://github.com/afeko055-dotcom/nexus-velocity-.git` (`main`) via Google AI Studio GitHub Sync (or push `main` from an authenticated terminal to publish `29b0662`+ history), complete external Android `.apk` & hardware benchmarks (`ENV-004`), and obtain independent Stage 01/Stage 02 approval before Stage 02B.

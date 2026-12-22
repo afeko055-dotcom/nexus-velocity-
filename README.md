@@ -1,7 +1,7 @@
 # NEXUS VELOCITY
 
 > **Current Stage:** Stage 02 — Recovery & Canonical Git Connection (`Stage 02B BLOCKED`)  
-> **Canonical Repository:** `https://github.com/afeko055-dotcom/nexus-velocity` (`branch: main`)  
+> **Canonical Repository:** `https://github.com/afeko055-dotcom/nexus-velocity-.git` (`branch: main`, remote `fb96dccfa81c09889cecdb3747648418d577eb73`)  
 > **Game Engine Decision:** **UNDECIDED (`UNRESOLVED-01` OPEN — Blocked on `.apk` Proof & Approval)**  
 > **Primary Target Platform:** Android (Standalone Offline-Capable Downloadable Game)  
 > **Future Target Platforms:** Windows and other practical desktop/mobile platforms
@@ -22,7 +22,7 @@ The final product must be a **genuine standalone downloadable game**, not a webs
 - **Offline Requirement:** Core gameplay must run fully offline without requiring an active internet connection.
 - **Optional AI Systems:** Decoupled, provider-agnostic optional world and mission systems (never required for core offline play).
 
-> **Important Recovery Notice:** All 14 mandatory `game/*` and `builds/*` directories retain `.gitkeep` markers (`game/runtime/` stays untouched). Candidate A's interactive 3D WebGL proof lives in `prototypes/candidate-threejs/` and the 11-criteria evaluation in `docs/architecture/STAGE_02_TECHNOLOGY_EVALUATION.md`. Previous Git history was unavailable after snapshot restoration (`ENV-005`), so local `main` was initialized as a new canonical baseline connected to `https://github.com/afeko055-dotcom/nexus-velocity.git`. **Stage 01 remains `CONDITIONAL`, Stage 02 remains `FAIL`, and Stage 02B remains `BLOCKED`.**
+> **Important Recovery Notice:** All 14 mandatory `game/*` and `builds/*` directories retain `.gitkeep` markers (`game/runtime/` stays untouched). Candidate A's interactive 3D WebGL proof lives in `prototypes/candidate-threejs/` and the 11-criteria evaluation in `docs/architecture/STAGE_02_TECHNOLOGY_EVALUATION.md`. Previous pre-restore Git history (`bfc6ae6`) was unavailable after snapshot restoration (`ENV-005`). The workspace is officially connected to canonical repository `https://github.com/afeko055-dotcom/nexus-velocity-.git` (`main` at remote `fb96dccfa81c09889cecdb3747648418d577eb73`), and local baseline `345ed9a6c9b000f00fe489e792da9f7141203b89` has been preserved and reconciled via merge commit `29b0662db429ea3939734f8362bf41fb35541c3d`. **Stage 01 remains `CONDITIONAL`, Stage 02 remains `FAIL`, and Stage 02B remains `BLOCKED`.**
 
 ---
 
@@ -33,7 +33,7 @@ This workspace preserves the pre-existing Vite + React + TypeScript + Tailwind s
 ### Development Requirements
 - **Node.js:** `v22.x` or higher (verified on `v22.23.2`)
 - **Bun / npm:** `bun 1.4+` (`bun install --frozen-lockfile` verified) or `npm 10.x+` with `--legacy-peer-deps` (`ENV-001`)
-- **Git:** `2.34+` *(Connected to `origin` `https://github.com/afeko055-dotcom/nexus-velocity.git` on `main`; push requires user GitHub authorization)*
+- **Git:** `2.34+` *(Connected to `origin` `https://github.com/afeko055-dotcom/nexus-velocity-.git` tracking `origin/main`)*
 - **Strict Isolation:** Candidate engine code stays inside `prototypes/`; do not populate `game/runtime/` until `DECISIONS.md` (`UNRESOLVED-01`) closes.
 
 ---

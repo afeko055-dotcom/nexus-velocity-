@@ -12,7 +12,7 @@
 | `F-01-02` | Canonical Directory Structure (`docs/`, `tools/`, `tests/`, `game/`, `website/`, `builds/`) | `IMPLEMENTED AND TESTED` | 24 directories + 14 `.gitkeep` markers verified; `ensure-directories.mjs` auto-restores missing markers. |
 | `F-01-03` | Automated Foundation Validator & CLI Tests | `IMPLEMENTED AND TESTED` | `npm run validate` (`41/41`) & `npm run test:foundation` (`5/5`, positive + negative temp-dir test) exit `0`. |
 | `F-01-04` | Clean-Copy Install & Build Reproducibility | `PARTIALLY IMPLEMENTED` | `bun install --frozen-lockfile` + `validate` + `test:foundation` + `build` exit `0` on `/tmp` clean copy; plain `npm install` hits `ERESOLVE` without `--legacy-peer-deps` (`ENV-001`). |
-| `F-01-05` | Git Branch, Commit History & Canonical GitHub Traceability | `BLOCKED BY ENVIRONMENT OR EXTERNAL DEPENDENCY` | `.git/` was stripped on container snapshot restore (`ENV-005`); `origin` URL absent (`ENV-002`). |
+| `F-01-05` | Git Branch, Commit History & Canonical GitHub Traceability | `IMPLEMENTED BUT NOT FULLY TESTED` | Connected to canonical `https://github.com/afeko055-dotcom/nexus-velocity-.git` (`main`, remote `fb96dccfa81c09889cecdb3747648418d577eb73`). Local baseline `345ed9a` reconciled with `fb96dcc` via merge commit `29b0662`; pre-restore history (`bfc6ae6`) not recovered (`ENV-005`), and sandbox `git push` awaits AI Studio GitHub Sync or authenticated push. |
 
 ---
 

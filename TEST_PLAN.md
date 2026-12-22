@@ -28,8 +28,8 @@ All automated checks below run locally with zero external network calls:
 
 | Check | Command | Latest Result |
 | :--- | :--- | :--- |
-| Repository Presence & History | `git status --short && git log -n 3` | **FAIL (`exit 128`):** `.git/` stripped across snapshot restore (`ENV-005`). |
-| Canonical GitHub Remote & Clean Clone | `git remote -v` + `git clone <url>` | **BLOCKED (`ENV-002`, `ENV-003`):** Canonical repository URL not recoverable in sandbox. |
+| Repository Presence & History Reconciliation | `git status --short --branch && git log --graph --oneline -n 6` | **PASS (Reconciled Locally):** `main` tracks `origin/main`; remote `fb96dccfa81c09889cecdb3747648418d577eb73` and local baseline `345ed9a6c9b000f00fe489e792da9f7141203b89` are both preserved as ancestors (`29b0662`). Pre-restore history (`bfc6ae6`) remains unrecovered (`ENV-005`). |
+| Canonical GitHub Remote & Clean Clone | `git remote -v && git clone https://github.com/afeko055-dotcom/nexus-velocity-.git` | **PASS (Remote Read & Clone):** `origin` points to `https://github.com/afeko055-dotcom/nexus-velocity-.git`. Clean remote clone of `fb96dcc` passed `bun install --frozen-lockfile`, `npm run validate` (`41/41`), `npm run test:foundation` (`5/5`), `npm run lint`, and `npm run build` (`builds/*/.gitkeep` auto-recreated by `prevalidate`). *(Sandbox `git push` returns credential error; publish local doc commits via AI Studio GitHub Sync.)* |
 
 ---
 

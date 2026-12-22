@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { AabbCollider, InputState, KaiLocomotionState } from './types';
+import { AabbCollider, InputState } from './types';
 
 export interface KaiPlayerController {
   root: THREE.Group;
   position: THREE.Vector3;
   velocity: THREE.Vector3;
   grounded: boolean;
-  movementState: KaiLocomotionState;
+  sprinting: boolean;
   collidingWith: string | null;
   update: (dt: number, input: InputState, cameraYaw: number, colliders: AabbCollider[]) => void;
   reset: () => void;
@@ -25,14 +25,15 @@ const _moveDir = new THREE.Vector3();
 const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 
-function createContactShadowTexture(): THREE.CanvasTexture {
+function createCoreUnderglowTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 128;
   const ctx = c.getContext('2d')!;
-  const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 60);
-  grad.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
-  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 60);
+  grad.addColorStop(0, 'rgba(34, 211, 238, 0.45)');
+  grad.addColorStop(0.5, 'rgba(6, 182, 212, 0.16)');
+  grad.addColorStop(1, 'rgba(6, 182, 212, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(c);
@@ -40,157 +41,389 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createContactShadowTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 60);
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0.62)');
+  grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.25)');
+  sAddZero(grad);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function sAddZero(grad: CanvasGradient) {
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+}
+
 export function createKaiPlayer(): KaiPlayerController {
   const root = new THREE.Group();
   const actorVisual = new THREE.Group();
+  const bodyTiltGroup = new THREE.Group();
+  actorVisual.add(bodyTiltGroup);
   root.add(actorVisual);
 
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
 
-  const jacketMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65, metalness: 0.25 });
-  const armorMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.75 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xd6a686, roughness: 0.7, metalness: 0.05 });
+  // Grounded Los Santos street-protagonist PBR palette (distinct roughness & metalness contrast)
+  const jacketMat = new THREE.MeshPhysicalMaterial({
+    color: 0x3b4d3f, // Olive tactical bomber jacket
+    roughness: 0.78,
+    metalness: 0.05,
+    sheen: 0.45,
+    sheenRoughness: 0.65,
+    sheenColor: new THREE.Color(0xd6cbb8),
+  });
+  const trouserMat = new THREE.MeshStandardMaterial({
+    color: 0x1e2530, // Dark denim cargo trousers
+    roughness: 0.88,
+    metalness: 0.02,
+  });
+  const armorMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe2e8f0, // Brushed silver-white trim & sneaker accents
+    roughness: 0.32,
+    metalness: 0.55,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.2,
+  });
+  const carbonMat = new THREE.MeshStandardMaterial({
+    color: 0x26262a, // Matte leather belt & pack shell
+    roughness: 0.62,
+    metalness: 0.18,
+  });
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: 0xcf9b78,
+    roughness: 0.64,
+    metalness: 0.02,
+  });
+  const hairMat = new THREE.MeshStandardMaterial({
+    color: 0x1c1714,
+    roughness: 0.68,
+    metalness: 0.08,
+  });
   const coreGlowMat = new THREE.MeshStandardMaterial({
-    color: 0x22d3ee,
-    emissive: 0x06b6d4,
-    emissiveIntensity: 1.3,
-    roughness: 0.15,
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.75,
+    roughness: 0.16,
     metalness: 0.8,
   });
-  const visorMat = new THREE.MeshStandardMaterial({
-    color: 0xf59e0b,
-    emissive: 0xf59e0b,
-    emissiveIntensity: 0.7,
-    roughness: 0.2,
+  const visorMat = new THREE.MeshPhysicalMaterial({
+    color: 0x181c24, // Classic sleek tinted sunglasses
+    roughness: 0.06,
     metalness: 0.85,
+    clearcoat: 1.0,
   });
-  materials.push(jacketMat, armorMat, skinMat, coreGlowMat, visorMat);
-
-  // Legs (articulated pivots at hip y = 0.82)
-  const legGeo = new THREE.BoxGeometry(0.22, 0.78, 0.24);
-  const bootGeo = new THREE.BoxGeometry(0.24, 0.18, 0.32);
-  geometries.push(legGeo, bootGeo);
-
-  const leftLegPivot = new THREE.Group();
-  leftLegPivot.position.set(-0.16, 0.82, 0);
-  const leftLeg = new THREE.Mesh(legGeo, jacketMat);
-  leftLeg.position.y = -0.39;
-  leftLeg.castShadow = true;
-  const leftBoot = new THREE.Mesh(bootGeo, armorMat);
-  leftBoot.position.set(0, -0.73, 0.03);
-  leftLegPivot.add(leftLeg, leftBoot);
-
-  const rightLegPivot = new THREE.Group();
-  rightLegPivot.position.set(0.16, 0.82, 0);
-  const rightLeg = new THREE.Mesh(legGeo, jacketMat);
-  rightLeg.position.y = -0.39;
-  rightLeg.castShadow = true;
-  const rightBoot = new THREE.Mesh(bootGeo, armorMat);
-  rightBoot.position.set(0, -0.73, 0.03);
-  rightLegPivot.add(rightLeg, rightBoot);
-
-  // Torso & shoulders
-  const torsoGeo = new THREE.BoxGeometry(0.56, 0.66, 0.32);
-  const pauldronGeo = new THREE.BoxGeometry(0.7, 0.16, 0.36);
-  geometries.push(torsoGeo, pauldronGeo);
-  const torso = new THREE.Mesh(torsoGeo, jacketMat);
-  torso.position.y = 1.16;
-  torso.castShadow = true;
-  const pauldrons = new THREE.Mesh(pauldronGeo, armorMat);
-  pauldrons.position.y = 1.43;
-  pauldrons.castShadow = true;
-
-  // Experimental Velocity Core backpack module
-  const packGeo = new THREE.BoxGeometry(0.32, 0.38, 0.16);
-  const coreDiscGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.08, 16);
-  geometries.push(packGeo, coreDiscGeo);
-  const pack = new THREE.Mesh(packGeo, armorMat);
-  pack.position.set(0, 1.2, -0.22);
-  const coreDisc = new THREE.Mesh(coreDiscGeo, coreGlowMat);
-  coreDisc.rotation.x = Math.PI / 2;
-  coreDisc.position.set(0, 1.2, -0.31);
-
-  // Arms (pivoted at shoulder y = 1.4)
-  const armGeo = new THREE.BoxGeometry(0.16, 0.56, 0.18);
-  geometries.push(armGeo);
-  const leftArmPivot = new THREE.Group();
-  leftArmPivot.position.set(-0.38, 1.4, 0);
-  const leftArm = new THREE.Mesh(armGeo, armorMat);
-  leftArm.position.y = -0.24;
-  leftArm.castShadow = true;
-  leftArmPivot.add(leftArm);
-
-  const rightArmPivot = new THREE.Group();
-  rightArmPivot.position.set(0.38, 1.4, 0);
-  const rightArm = new THREE.Mesh(armGeo, armorMat);
-  rightArm.position.y = -0.24;
-  rightArm.castShadow = true;
-  rightArmPivot.add(rightArm);
-
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.75, metalness: 0.15 });
-  materials.push(hairMat);
-
-  // Head + cybernetic visor + obsidian hair + cyan crest (faces +Z forward in actor local space)
-  const headGeo = new THREE.BoxGeometry(0.32, 0.34, 0.32);
-  const hairCapGeo = new THREE.BoxGeometry(0.35, 0.14, 0.36);
-  const hairBackGeo = new THREE.BoxGeometry(0.35, 0.28, 0.14);
-  const crestGeo = new THREE.BoxGeometry(0.06, 0.04, 0.37);
-  const visorGeo = new THREE.BoxGeometry(0.28, 0.09, 0.06);
-  geometries.push(headGeo, hairCapGeo, hairBackGeo, crestGeo, visorGeo);
-  const head = new THREE.Mesh(headGeo, skinMat);
-  head.position.y = 1.68;
-  head.castShadow = true;
-  const hairCap = new THREE.Mesh(hairCapGeo, hairMat);
-  hairCap.position.set(0, 1.81, -0.01);
-  hairCap.castShadow = true;
-  const hairBack = new THREE.Mesh(hairBackGeo, hairMat);
-  hairBack.position.set(0, 1.71, -0.11);
-  const crest = new THREE.Mesh(crestGeo, coreGlowMat);
-  crest.position.set(0, 1.89, -0.01);
-  const visor = new THREE.Mesh(visorGeo, visorMat);
-  visor.position.set(0, 1.71, 0.16);
-
-  actorVisual.add(
-    leftLegPivot,
-    rightLegPivot,
-    torso,
-    pauldrons,
-    pack,
-    coreDisc,
-    leftArmPivot,
-    rightArmPivot,
-    head,
-    hairCap,
-    hairBack,
-    crest,
-    visor,
+  const trimCoralMat = new THREE.MeshStandardMaterial({
+    color: 0xd97706,
+    emissive: 0xb45309,
+    emissiveIntensity: 0.35,
+    roughness: 0.32,
+    metalness: 0.5,
+  });
+  materials.push(
+    jacketMat,
+    trouserMat,
+    armorMat,
+    carbonMat,
+    skinMat,
+    hairMat,
+    coreGlowMat,
+    visorMat,
+    trimCoralMat,
   );
 
-  // Grounded contact shadow disc (moves horizontally with player, stays slightly above floor)
+  // --- LEGS & ARMORED BOOTS (articulated hip + shin silhouette) ---
+  const thighGeo = new THREE.CapsuleGeometry(0.095, 0.26, 6, 12);
+  const shinGeo = new THREE.CapsuleGeometry(0.082, 0.26, 6, 12);
+  const kneePadGeo = new THREE.BoxGeometry(0.14, 0.12, 0.12);
+  const bootUpperGeo = new THREE.BoxGeometry(0.19, 0.16, 0.28);
+  const bootSoleGeo = new THREE.BoxGeometry(0.2, 0.045, 0.31);
+  geometries.push(thighGeo, shinGeo, kneePadGeo, bootUpperGeo, bootSoleGeo);
+
+  const buildLeg = (xOffset: number) => {
+    const hipPivot = new THREE.Group();
+    hipPivot.position.set(xOffset, 0.84, 0);
+
+    const thigh = new THREE.Mesh(thighGeo, trouserMat);
+    thigh.position.y = -0.2;
+    thigh.castShadow = true;
+
+    const kneePivot = new THREE.Group();
+    kneePivot.position.set(0, -0.4, 0);
+
+    const shin = new THREE.Mesh(shinGeo, trouserMat);
+    shin.position.y = -0.2;
+    shin.castShadow = true;
+
+    const kneePad = new THREE.Mesh(kneePadGeo, armorMat);
+    kneePad.position.set(0, 0.02, 0.07);
+
+    const bootUpper = new THREE.Mesh(bootUpperGeo, carbonMat);
+    bootUpper.position.set(0, -0.34, 0.04);
+    bootUpper.castShadow = true;
+
+    const bootSole = new THREE.Mesh(bootSoleGeo, coreGlowMat);
+    bootSole.position.set(0, -0.42, 0.045);
+
+    kneePivot.add(shin, kneePad, bootUpper, bootSole);
+    hipPivot.add(thigh, kneePivot);
+    return { hipPivot, kneePivot };
+  };
+
+  const leftLeg = buildLeg(-0.155);
+  const rightLeg = buildLeg(0.155);
+
+  // --- UPPER BODY (torso pivot allows breathing & twist) ---
+  const torsoPivot = new THREE.Group();
+  torsoPivot.position.set(0, 0.86, 0);
+
+  // Beveled extruded jacket torso profile
+  const torsoShape = new THREE.Shape();
+  torsoShape.moveTo(-0.22, 0);
+  torsoShape.lineTo(0.22, 0);
+  torsoShape.lineTo(0.27, 0.54);
+  torsoShape.lineTo(0.14, 0.62);
+  torsoShape.lineTo(-0.14, 0.62);
+  torsoShape.lineTo(-0.27, 0.54);
+  torsoShape.closePath();
+  const torsoGeo = new THREE.ExtrudeGeometry(torsoShape, {
+    depth: 0.24,
+    bevelEnabled: true,
+    bevelThickness: 0.035,
+    bevelSize: 0.025,
+    bevelSegments: 2,
+  });
+  torsoGeo.translate(0, 0, -0.12);
+  geometries.push(torsoGeo);
+
+  const torsoMesh = new THREE.Mesh(torsoGeo, jacketMat);
+  torsoMesh.castShadow = true;
+
+  // Sculpted chest harness + collar + belt
+  const chestPlateGeo = new THREE.BoxGeometry(0.42, 0.24, 0.31);
+  const collarGeo = new THREE.CylinderGeometry(0.17, 0.19, 0.13, 12, 1, true, Math.PI * 0.65, Math.PI * 1.7);
+  const beltGeo = new THREE.BoxGeometry(0.49, 0.09, 0.31);
+  const buckleGeo = new THREE.BoxGeometry(0.12, 0.075, 0.05);
+  const shoulderGeo = new THREE.CapsuleGeometry(0.085, 0.12, 4, 10);
+  geometries.push(chestPlateGeo, collarGeo, beltGeo, buckleGeo, shoulderGeo);
+
+  const chestPlate = new THREE.Mesh(chestPlateGeo, armorMat);
+  chestPlate.position.set(0, 0.42, 0.02);
+  chestPlate.castShadow = true;
+
+  const collarMat = jacketMat.clone();
+  collarMat.side = THREE.DoubleSide;
+  materials.push(collarMat);
+  const collar = new THREE.Mesh(collarGeo, collarMat);
+  collar.position.set(0, 0.61, -0.02);
+
+  const belt = new THREE.Mesh(beltGeo, carbonMat);
+  belt.position.set(0, 0.05, 0);
+  const buckle = new THREE.Mesh(buckleGeo, visorMat);
+  buckle.position.set(0, 0.05, 0.16);
+
+  const leftPauldron = new THREE.Mesh(shoulderGeo, armorMat);
+  leftPauldron.rotation.z = Math.PI / 2.4;
+  leftPauldron.position.set(-0.32, 0.56, 0);
+  const rightPauldron = new THREE.Mesh(shoulderGeo, armorMat);
+  rightPauldron.rotation.z = -Math.PI / 2.4;
+  rightPauldron.position.set(0.32, 0.56, 0);
+
+  // --- EXPERIMENTAL VELOCITY CORE BACKPACK ---
+  const packHousingGeo = new THREE.BoxGeometry(0.28, 0.38, 0.15);
+  const finShape = new THREE.Shape();
+  finShape.moveTo(0, 0);
+  finShape.lineTo(0.14, 0.06);
+  finShape.lineTo(0.08, 0.26);
+  finShape.lineTo(0, 0.22);
+  finShape.closePath();
+  const finGeo = new THREE.ExtrudeGeometry(finShape, {
+    depth: 0.025,
+    bevelEnabled: true,
+    bevelThickness: 0.008,
+    bevelSize: 0.008,
+    bevelSegments: 1,
+  });
+  const coreOuterRingGeo = new THREE.TorusGeometry(0.125, 0.022, 8, 24);
+  const coreInnerRingGeo = new THREE.TorusGeometry(0.075, 0.016, 8, 20);
+  const coreOrbGeo = new THREE.OctahedronGeometry(0.048, 0);
+  geometries.push(packHousingGeo, finGeo, coreOuterRingGeo, coreInnerRingGeo, coreOrbGeo);
+
+  const packGroup = new THREE.Group();
+  packGroup.position.set(0, 0.36, -0.2);
+
+  const packHousing = new THREE.Mesh(packHousingGeo, carbonMat);
+  packHousing.castShadow = true;
+
+  const leftFin = new THREE.Mesh(finGeo, armorMat);
+  leftFin.position.set(-0.12, 0.05, -0.02);
+  leftFin.rotation.y = Math.PI + 0.35;
+  const rightFin = new THREE.Mesh(finGeo, armorMat);
+  rightFin.position.set(0.12, 0.05, -0.02);
+  rightFin.rotation.y = -0.35;
+
+  const coreOuterRing = new THREE.Mesh(coreOuterRingGeo, coreGlowMat);
+  coreOuterRing.position.set(0, 0.02, -0.095);
+  const coreInnerRing = new THREE.Mesh(coreInnerRingGeo, trimCoralMat);
+  coreInnerRing.position.set(0, 0.02, -0.105);
+  const coreOrb = new THREE.Mesh(coreOrbGeo, coreGlowMat);
+  coreOrb.position.set(0, 0.02, -0.1);
+
+  packGroup.add(packHousing, leftFin, rightFin, coreOuterRing, coreInnerRing, coreOrb);
+
+  // --- ARTICULATED ARMS WITH WRIST HOLO-BAND ---
+  const upperArmGeo = new THREE.CapsuleGeometry(0.068, 0.19, 4, 10);
+  const gauntletGeo = new THREE.CylinderGeometry(0.065, 0.055, 0.24, 10);
+  const wristBandGeo = new THREE.TorusGeometry(0.064, 0.012, 6, 16);
+  const handGeo = new THREE.SphereGeometry(0.058, 10, 8);
+  geometries.push(upperArmGeo, gauntletGeo, wristBandGeo, handGeo);
+
+  const buildArm = (xOffset: number, withHoloWrist: boolean) => {
+    const armPivot = new THREE.Group();
+    armPivot.position.set(xOffset, 0.54, 0);
+
+    const upperArm = new THREE.Mesh(upperArmGeo, jacketMat);
+    upperArm.position.y = -0.14;
+    upperArm.castShadow = true;
+
+    const forearm = new THREE.Mesh(gauntletGeo, armorMat);
+    forearm.position.set(0, -0.38, 0.02);
+    forearm.castShadow = true;
+
+    const hand = new THREE.Mesh(handGeo, skinMat);
+    hand.position.set(0, -0.52, 0.03);
+
+    armPivot.add(upperArm, forearm, hand);
+    if (withHoloWrist) {
+      const band = new THREE.Mesh(wristBandGeo, coreGlowMat);
+      band.rotation.x = Math.PI / 2;
+      band.position.set(0, -0.44, 0.02);
+      armPivot.add(band);
+    }
+    return armPivot;
+  };
+
+  const leftArmPivot = buildArm(-0.34, true);
+  const rightArmPivot = buildArm(0.34, false);
+
+  // --- SCULPTED HEAD, ANIME-FUTURISTIC HAIR & CURVED CYBER VISOR ---
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.78, 0.01);
+
+  const neckGeo = new THREE.CylinderGeometry(0.068, 0.08, 0.1, 10);
+  const headGeo = new THREE.SphereGeometry(0.155, 16, 14);
+  const hairCrownGeo = new THREE.SphereGeometry(0.166, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62);
+  const hairSpikeGeo = new THREE.ConeGeometry(0.065, 0.22, 5);
+  const crestGeo = new THREE.BoxGeometry(0.045, 0.04, 0.24);
+  const visorArcGeo = new THREE.CylinderGeometry(0.162, 0.162, 0.075, 16, 1, true, -Math.PI * 0.34, Math.PI * 0.68);
+  geometries.push(neckGeo, headGeo, hairCrownGeo, hairSpikeGeo, crestGeo, visorArcGeo);
+
+  const neck = new THREE.Mesh(neckGeo, skinMat);
+  neck.position.y = -0.12;
+
+  const head = new THREE.Mesh(headGeo, skinMat);
+  head.scale.set(0.95, 1.06, 0.98);
+  head.castShadow = true;
+
+  const hairCrown = new THREE.Mesh(hairCrownGeo, hairMat);
+  hairCrown.position.set(0, 0.025, -0.02);
+  hairCrown.rotation.x = -0.25;
+  hairCrown.castShadow = true;
+
+  // Stylized swept spikes
+  const spikeSpecs: Array<[number, number, number, number, number, number]> = [
+    [0, 0.14, 0.1, 1.05, 0, 0],
+    [-0.09, 0.12, 0.07, 0.95, 0.4, 0.35],
+    [0.09, 0.12, 0.07, 0.95, -0.4, -0.35],
+    [0, 0.12, -0.13, -1.1, 0, 0],
+    [-0.08, 0.07, -0.14, -1.25, -0.35, 0.2],
+    [0.08, 0.07, -0.14, -1.25, 0.35, -0.2],
+  ];
+  for (const [sx, sy, sz, rx, ry, rz] of spikeSpecs) {
+    const spike = new THREE.Mesh(hairSpikeGeo, hairMat);
+    spike.position.set(sx, sy, sz);
+    spike.rotation.set(rx, ry, rz);
+    spike.castShadow = true;
+    headGroup.add(spike);
+  }
+
+  const crest = new THREE.Mesh(crestGeo, coreGlowMat);
+  crest.position.set(0, 0.185, -0.02);
+
+  const visorMatDouble = visorMat.clone();
+  visorMatDouble.side = THREE.DoubleSide;
+  materials.push(visorMatDouble);
+  const visor = new THREE.Mesh(visorArcGeo, visorMatDouble);
+  visor.position.set(0, 0.02, 0.01);
+
+  headGroup.add(neck, head, hairCrown, crest, visor);
+
+  torsoPivot.add(
+    torsoMesh,
+    chestPlate,
+    collar,
+    belt,
+    buckle,
+    leftPauldron,
+    rightPauldron,
+    packGroup,
+    leftArmPivot,
+    rightArmPivot,
+    headGroup,
+  );
+
+  bodyTiltGroup.add(leftLeg.hipPivot, rightLeg.hipPivot, torsoPivot);
+
+  // Grounded contact shadow + subtle cyan Velocity Core underglow
   const shadowTex = createContactShadowTexture();
-  const shadowGeo = new THREE.PlaneGeometry(1.4, 1.4);
+  const underglowTex = createCoreUnderglowTexture();
+  const shadowGeo = new THREE.PlaneGeometry(1.5, 1.5);
+  const underglowGeo = new THREE.PlaneGeometry(2.1, 2.1);
+
   const shadowMat = new THREE.MeshBasicMaterial({
     map: shadowTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.75,
+    opacity: 0.78,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  const underglowMat = new THREE.MeshBasicMaterial({
+    map: underglowTex,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    opacity: 0.65,
   });
   const contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
   contactShadow.rotation.x = -Math.PI / 2;
   contactShadow.position.y = 0.04;
-  root.add(contactShadow);
-  geometries.push(shadowGeo);
-  materials.push(shadowMat);
+
+  const coreUnderglow = new THREE.Mesh(underglowGeo, underglowMat);
+  coreUnderglow.rotation.x = -Math.PI / 2;
+  coreUnderglow.position.y = 0.045;
+
+  root.add(contactShadow, coreUnderglow);
+  geometries.push(shadowGeo, underglowGeo);
+  materials.push(shadowMat, underglowMat);
 
   const position = SPAWN_POS.clone();
   const velocity = new THREE.Vector3();
   let grounded = true;
+  let wasGrounded = true;
+  let sprinting = false;
   let walkCycle = 0;
+  let idleTime = 0;
+  let landSquash = 0;
   let collidingWith: string | null = null;
-  let movementState: KaiLocomotionState = 'IDLE';
-  let landingStateTimer = 0;
-  let facingYaw = Math.PI; // Facing north (-Z) toward Nexus plaza
+  let facingYaw = Math.PI;
 
   root.position.copy(position);
   actorVisual.rotation.y = facingYaw;
@@ -209,7 +442,6 @@ export function createKaiPlayer(): KaiPlayerController {
     let rz = nz;
     let hitId: string | null = null;
 
-    // Resolve X axis first, then Z axis for clean wall sliding
     for (const c of colliders) {
       if (py >= c.maxY - 0.05 || py + PLAYER_HEIGHT <= c.minY) continue;
       if (overlapsXZ(rx, position.z, c)) {
@@ -238,16 +470,16 @@ export function createKaiPlayer(): KaiPlayerController {
     get grounded() {
       return grounded;
     },
-    get movementState() {
-      return movementState;
+    get sprinting() {
+      return sprinting;
     },
     get collidingWith() {
       return collidingWith;
     },
     update(dt: number, input: InputState, cameraYaw: number, colliders: AabbCollider[]) {
       const clampedDt = Math.min(dt, 0.05);
+      idleTime += clampedDt;
 
-      // Combine keyboard WASD/Arrows + virtual touch joystick
       let moveX = input.joystickX;
       let moveZ = input.joystickY;
       if (input.keys['KeyW'] || input.keys['ArrowUp']) moveZ -= 1;
@@ -261,12 +493,11 @@ export function createKaiPlayer(): KaiPlayerController {
         moveZ /= mag;
       }
 
-      // Camera-relative horizontal movement vectors
       _forward.set(-Math.sin(cameraYaw), 0, -Math.cos(cameraYaw));
       _right.set(Math.cos(cameraYaw), 0, -Math.sin(cameraYaw));
       _moveDir.set(0, 0, 0).addScaledVector(_forward, -moveZ).addScaledVector(_right, moveX);
 
-      const sprinting = Boolean(input.keys['ShiftLeft'] || input.keys['ShiftRight']);
+      sprinting = Boolean(input.keys['ShiftLeft'] || input.keys['ShiftRight']);
       const targetSpeed = MOVE_SPEED * (sprinting ? SPRINT_MULTIPLIER : 1);
 
       if (_moveDir.lengthSq() > 0.001) {
@@ -286,7 +517,6 @@ export function createKaiPlayer(): KaiPlayerController {
         velocity.z = THREE.MathUtils.damp(velocity.z, 0, 14, clampedDt);
       }
 
-      // Jump physics
       if (input.jumpQueued) {
         input.jumpQueued = false;
         if (grounded) {
@@ -297,7 +527,6 @@ export function createKaiPlayer(): KaiPlayerController {
 
       velocity.y += GRAVITY * clampedDt;
 
-      // Horizontal integration + sliding collision
       const nextX = position.x + velocity.x * clampedDt;
       const nextZ = position.z + velocity.z * clampedDt;
       const horiz = resolveHorizontal(nextX, nextZ, position.y, colliders);
@@ -305,7 +534,6 @@ export function createKaiPlayer(): KaiPlayerController {
       position.z = horiz.rz;
       collidingWith = horiz.hitId;
 
-      // Vertical integration + walkable surface landing
       const prevY = position.y;
       let nextY = position.y + velocity.y * clampedDt;
       let supportHeight = 0;
@@ -319,12 +547,14 @@ export function createKaiPlayer(): KaiPlayerController {
         }
       }
 
-      const wasGrounded = grounded;
+      wasGrounded = grounded;
       if (nextY <= supportHeight) {
         nextY = supportHeight;
         velocity.y = 0;
         grounded = true;
-        if (!wasGrounded) landingStateTimer = 0.18;
+        if (!wasGrounded) {
+          landSquash = 1.0;
+        }
       } else {
         grounded = false;
       }
@@ -333,61 +563,94 @@ export function createKaiPlayer(): KaiPlayerController {
       root.position.copy(position);
       actorVisual.rotation.y = facingYaw;
 
-      const planarSpeed = Math.hypot(velocity.x, velocity.z);
-      if (landingStateTimer > 0) {
-        landingStateTimer = Math.max(0, landingStateTimer - clampedDt);
-        movementState = 'LAND';
-      } else if (!grounded) {
-        movementState = velocity.y > 0.2 ? 'JUMP' : 'FALL';
-      } else if (planarSpeed < 0.35) {
-        movementState = 'IDLE';
-      } else if (planarSpeed >= MOVE_SPEED * 1.25) {
-        movementState = 'SPRINT';
-      } else if (planarSpeed >= 3.8) {
-        movementState = 'JOG';
-      } else {
-        movementState = 'WALK';
-      }
+      landSquash = THREE.MathUtils.damp(landSquash, 0, 14, clampedDt);
 
-      // Contact shadow tracks support height underneath player
-      contactShadow.position.y = Math.max(0.04, supportHeight - position.y + 0.04);
+      // Ground shadows follow underlying support
+      const groundDeltaY = Math.max(0.04, supportHeight - position.y + 0.04);
+      contactShadow.position.y = groundDeltaY;
+      coreUnderglow.position.y = groundDeltaY + 0.004;
       const heightAboveSupport = Math.max(0, position.y - supportHeight);
-      shadowMat.opacity = THREE.MathUtils.clamp(0.75 - heightAboveSupport * 0.15, 0.15, 0.75);
+      shadowMat.opacity = THREE.MathUtils.clamp(0.78 - heightAboveSupport * 0.16, 0.14, 0.78);
+      underglowMat.opacity = THREE.MathUtils.clamp(
+        (sprinting ? 0.28 : 0.12) - heightAboveSupport * 0.08,
+        0.04,
+        0.32,
+      );
 
-      // Procedural limb animation
+      // Expressive skeletal-style procedural kinematics
+      const planarSpeed = Math.hypot(velocity.x, velocity.z);
       if (grounded && planarSpeed > 0.35) {
-        walkCycle += clampedDt * planarSpeed * 1.9;
-        const swing = Math.sin(walkCycle) * 0.65;
-        leftLegPivot.rotation.x = swing;
-        rightLegPivot.rotation.x = -swing;
-        leftArmPivot.rotation.x = -swing * 0.8;
-        rightArmPivot.rotation.x = swing * 0.8;
+        const speedNorm = THREE.MathUtils.clamp(planarSpeed / (MOVE_SPEED * SPRINT_MULTIPLIER), 0, 1);
+        walkCycle += clampedDt * planarSpeed * 1.85;
+        const swing = Math.sin(walkCycle) * (0.58 + speedNorm * 0.28);
+
+        leftLeg.hipPivot.rotation.x = swing;
+        rightLeg.hipPivot.rotation.x = -swing;
+        leftLeg.kneePivot.rotation.x = Math.max(0, -Math.cos(walkCycle) * 0.65);
+        rightLeg.kneePivot.rotation.x = Math.max(0, Math.cos(walkCycle) * 0.65);
+
+        leftArmPivot.rotation.x = -swing * 0.85;
+        rightArmPivot.rotation.x = swing * 0.85;
+        leftArmPivot.rotation.z = 0.08;
+        rightArmPivot.rotation.z = -0.08;
+
+        // Dynamic forward lean & vertical stride bounce
+        bodyTiltGroup.rotation.x = THREE.MathUtils.damp(bodyTiltGroup.rotation.x, 0.08 + speedNorm * 0.14, 10, clampedDt);
+        torsoPivot.rotation.y = Math.cos(walkCycle) * 0.09;
+        torsoPivot.position.y = 0.86 + Math.abs(Math.sin(walkCycle)) * 0.045 - landSquash * 0.12;
       } else if (!grounded) {
-        leftLegPivot.rotation.x = -0.35;
-        rightLegPivot.rotation.x = 0.25;
-        leftArmPivot.rotation.x = -0.55;
+        const airRise = THREE.MathUtils.clamp(velocity.y / JUMP_IMPULSE, -1, 1);
+        leftLeg.hipPivot.rotation.x = -0.45 + airRise * 0.15;
+        rightLeg.hipPivot.rotation.x = 0.32;
+        leftLeg.kneePivot.rotation.x = 0.7;
+        rightLeg.kneePivot.rotation.x = 0.25;
+        leftArmPivot.rotation.x = -0.75;
         rightArmPivot.rotation.x = -0.55;
+        leftArmPivot.rotation.z = 0.24;
+        rightArmPivot.rotation.z = -0.24;
+        bodyTiltGroup.rotation.x = THREE.MathUtils.damp(bodyTiltGroup.rotation.x, -airRise * 0.1, 8, clampedDt);
+        torsoPivot.rotation.y = THREE.MathUtils.damp(torsoPivot.rotation.y, 0, 10, clampedDt);
       } else {
-        leftLegPivot.rotation.x = THREE.MathUtils.damp(leftLegPivot.rotation.x, 0, 12, clampedDt);
-        rightLegPivot.rotation.x = THREE.MathUtils.damp(rightLegPivot.rotation.x, 0, 12, clampedDt);
-        leftArmPivot.rotation.x = THREE.MathUtils.damp(leftArmPivot.rotation.x, 0, 12, clampedDt);
-        rightArmPivot.rotation.x = THREE.MathUtils.damp(rightArmPivot.rotation.x, 0, 12, clampedDt);
+        // Subtle athletic idle breathing
+        leftLeg.hipPivot.rotation.x = THREE.MathUtils.damp(leftLeg.hipPivot.rotation.x, 0, 12, clampedDt);
+        rightLeg.hipPivot.rotation.x = THREE.MathUtils.damp(rightLeg.hipPivot.rotation.x, 0, 12, clampedDt);
+        leftLeg.kneePivot.rotation.x = THREE.MathUtils.damp(leftLeg.kneePivot.rotation.x, 0, 12, clampedDt);
+        rightLeg.kneePivot.rotation.x = THREE.MathUtils.damp(rightLeg.kneePivot.rotation.x, 0, 12, clampedDt);
+        leftArmPivot.rotation.x = THREE.MathUtils.damp(leftArmPivot.rotation.x, Math.sin(idleTime * 2) * 0.03, 10, clampedDt);
+        rightArmPivot.rotation.x = THREE.MathUtils.damp(rightArmPivot.rotation.x, -Math.sin(idleTime * 2) * 0.03, 10, clampedDt);
+        leftArmPivot.rotation.z = THREE.MathUtils.damp(leftArmPivot.rotation.z, 0.06, 10, clampedDt);
+        rightArmPivot.rotation.z = THREE.MathUtils.damp(rightArmPivot.rotation.z, -0.06, 10, clampedDt);
+        bodyTiltGroup.rotation.x = THREE.MathUtils.damp(bodyTiltGroup.rotation.x, 0, 10, clampedDt);
+        torsoPivot.rotation.y = THREE.MathUtils.damp(torsoPivot.rotation.y, 0, 10, clampedDt);
+        torsoPivot.position.y = 0.86 + Math.sin(idleTime * 2.4) * 0.014 - landSquash * 0.14;
       }
 
-      coreDisc.rotation.z += clampedDt * (grounded ? 2.0 + planarSpeed * 0.5 : 6.0);
+      // Experimental Velocity Core gyroscopic spin & intensity pulse
+      const spinMult = !grounded ? 5.5 : sprinting ? 4.2 : 1.6 + planarSpeed * 0.25;
+      coreOuterRing.rotation.z += clampedDt * spinMult;
+      coreInnerRing.rotation.z -= clampedDt * spinMult * 1.6;
+      coreOrb.rotation.y += clampedDt * spinMult * 1.3;
+      coreGlowMat.emissiveIntensity = sprinting || !grounded ? 2.3 : 1.6 + Math.sin(idleTime * 3.5) * 0.2;
     },
     reset() {
       position.copy(SPAWN_POS);
       velocity.set(0, 0, 0);
       grounded = true;
+      wasGrounded = true;
+      sprinting = false;
       collidingWith = null;
       facingYaw = Math.PI;
       walkCycle = 0;
+      landSquash = 0;
+      bodyTiltGroup.rotation.set(0, 0, 0);
+      torsoPivot.position.y = 0.86;
+      torsoPivot.rotation.set(0, 0, 0);
       root.position.copy(position);
       actorVisual.rotation.y = facingYaw;
     },
     dispose() {
       shadowTex.dispose();
+      underglowTex.dispose();
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
     },
