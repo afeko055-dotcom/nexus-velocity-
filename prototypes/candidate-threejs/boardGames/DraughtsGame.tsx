@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { nexusAudio } from '../audio';
+import { useAfkTimer } from '../afkAutopilot';
 import { DifficultyLevel } from '../types';
 
 type Color = 'r' | 'b';
@@ -133,6 +134,11 @@ export function DraughtsGame({
     return map;
   }, [legal, selected]);
 
+  useAfkTimer(!over && (!vsAi || turn === 'r') && legal.length > 0, () => {
+    const sorted = [...legal].sort((a, b) => (b.cap ? 10 : 0) - b.tr - ((a.cap ? 10 : 0) - a.tr));
+    applyAndAdvance(sorted[0], board, turn);
+  });
+
   return (
     <div className="flex flex-col sm:flex-row gap-4 items-start justify-center">
       <div className="rounded-2xl p-2.5 bg-gradient-to-br from-rose-950 via-stone-900 to-stone-950 border-2 border-amber-700/80 shadow-[0_14px_30px_rgba(0,0,0,0.65)] select-none">
@@ -154,14 +160,14 @@ export function DraughtsGame({
                     } else if (cell && cell.c === turn) setSelected([r, c]);
                     else setSelected(null);
                   }}
-                  className={`relative h-10 w-10 sm:h-12 sm:w-12 flex items-center justify-center transition-colors ${
+                  className={`relative h-11 w-11 sm:h-16 sm:w-16 md:h-[min(9.5vh,78px)] md:w-[min(9.5vh,78px)] flex items-center justify-center transition-colors ${
                     isSel ? 'bg-amber-400' : dark ? 'bg-[#362822]' : 'bg-[#f1e1c6]'
                   }`}
                 >
-                  {tMove && <span className="absolute h-4 w-4 rounded-full bg-emerald-400/90 shadow-md ring-2 ring-white/60" />}
+                  {tMove && <span className="absolute h-5 w-5 rounded-full bg-emerald-400/90 shadow-md ring-2 ring-white/60" />}
                   {cell && (
                     <span
-                      className={`h-8 w-8 sm:h-9 sm:w-9 rounded-full border-2 flex items-center justify-center font-black text-sm shadow-[0_4px_6px_rgba(0,0,0,0.65),inset_0_2px_3px_rgba(255,255,255,0.4)] transition-transform ${
+                      className={`h-9 w-9 sm:h-12 sm:w-12 rounded-full border-2 flex items-center justify-center font-black text-base shadow-[0_4px_6px_rgba(0,0,0,0.65),inset_0_2px_3px_rgba(255,255,255,0.4)] transition-transform ${
                         cell.c === 'r'
                           ? 'border-rose-200 bg-gradient-to-br from-rose-400 via-rose-600 to-rose-900 text-amber-200'
                           : 'border-slate-500 bg-gradient-to-br from-slate-600 via-slate-900 to-black text-amber-300'

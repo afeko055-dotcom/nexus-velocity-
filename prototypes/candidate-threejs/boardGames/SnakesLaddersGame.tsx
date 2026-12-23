@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { nexusAudio } from '../audio';
+import { useAfkTimer } from '../afkAutopilot';
 import type { DifficultyLevel } from '../types';
 
 const LADDERS: Record<number, number> = {
@@ -193,6 +194,10 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({ mode, diff
     setLog(['New game! Reach square 100 exactly to win.']);
   };
 
+  useAfkTimer(winner === null && !rolling && (mode === 'local' || turn === 0), () => {
+    handleRoll();
+  });
+
   const squares: number[] = [];
   for (let row = 9; row >= 0; row--) {
     const start = row * 10 + 1;
@@ -202,9 +207,9 @@ export const SnakesLaddersGame: React.FC<SnakesLaddersGameProps> = ({ mode, diff
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(320px,480px)_1fr] gap-4 items-start">
+    <div className="flex flex-col lg:flex-row gap-4 items-center justify-center w-full">
       {/* Real walnut-framed tabletop board with SVG ladders & coiled snakes overlay */}
-      <div className="rounded-2xl p-2.5 bg-gradient-to-br from-amber-900 via-amber-950 to-stone-950 border-2 border-amber-700/80 shadow-[0_14px_30px_rgba(0,0,0,0.65)] w-full max-w-[480px] mx-auto">
+      <div className="rounded-2xl p-2.5 bg-gradient-to-br from-amber-900 via-amber-950 to-stone-950 border-2 border-amber-700/80 shadow-[0_18px_40px_rgba(0,0,0,0.7)] w-full max-w-[min(80vh,680px)] mx-auto shrink-0">
         <div className="relative rounded-xl overflow-hidden aspect-square border border-amber-500/30 shadow-inner">
           <div className="grid grid-cols-10 w-full h-full select-none">
             {squares.map((num) => {

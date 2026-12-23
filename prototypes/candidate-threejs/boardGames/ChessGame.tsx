@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { nexusAudio } from '../audio';
+import { useAfkTimer } from '../afkAutopilot';
 import { DifficultyLevel } from '../types';
 
 type Color = 'w' | 'b';
@@ -314,6 +315,17 @@ export function ChessGame({
     return map;
   }, [moves, selected]);
 
+  useAfkTimer(!gameOver && (!vsAi || turn === 'w') && moves.length > 0, () => {
+    const scored = moves.map((mv) => {
+      const cap = board[mv.tr][mv.tc];
+      const centerBonus = (3.5 - Math.abs(mv.tc - 3.5)) * 0.1 + (3.5 - Math.abs(mv.tr - 3.5)) * 0.1;
+      const capScore = cap ? VAL[cap.t] * 10 : 0;
+      return { mv, score: capScore + centerBonus + (mv.promo ? 8 : 0) };
+    });
+    scored.sort((a, b) => b.score - a.score);
+    executeMove(scored[0].mv, board, turn, rights);
+  });
+
   return (
     <div className="flex flex-col sm:flex-row gap-4 items-start justify-center">
       <div className="rounded-2xl p-2.5 bg-gradient-to-br from-amber-900 via-stone-900 to-stone-950 border-2 border-amber-700/80 shadow-[0_14px_30px_rgba(0,0,0,0.65)] select-none">
@@ -338,7 +350,7 @@ export function ChessGame({
                       setSelected(null);
                     }
                   }}
-                  className={`relative h-10 w-10 sm:h-12 sm:w-12 flex items-center justify-center text-2xl sm:text-3xl leading-none transition-colors ${
+                  className={`relative h-11 w-11 sm:h-16 sm:w-16 md:h-[min(9.5vh,78px)] md:w-[min(9.5vh,78px)] flex items-center justify-center text-3xl sm:text-5xl leading-none transition-colors ${
                     isSel
                       ? 'bg-amber-400 text-slate-950'
                       : isLight

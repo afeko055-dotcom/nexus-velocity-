@@ -7,6 +7,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import {
+  Camera,
   ChevronDown,
   ChevronUp,
   Coins,
@@ -44,8 +45,10 @@ import {
   PlayerCareerData,
   StoreItem,
 } from './sportsCatalog';
+import { AFK_TIMEOUT_MS, driveAfkAutopilot } from './afkAutopilot';
 import { CoachAssistant } from './CoachAssistant';
 import { HomeScreen } from './HomeScreen';
+import { LaunchScreen } from './LaunchScreen';
 import { HubTab, PlatformHubModal } from './PlatformHubModal';
 import { SignInScreen } from './SignInScreen';
 import { DrawerTab, SportsHubDrawers } from './SportsHubDrawers';
@@ -270,12 +273,32 @@ export function ThreeCandidatePrototype() {
 
   // Drawers & persistent player / store / tournament / multiplayer state
   const [openDrawer, setOpenDrawer] = useState<DrawerTab>(null);
+  const [showLaunchScreen, setShowLaunchScreen] = useState(true);
   const [showHomeScreen, setShowHomeScreen] = useState(true);
   const [showSignInScreen, setShowSignInScreen] = useState(false);
   const [showUsernameModal, setShowUsernameModal] = useState(false);
   const [usernameModalRequired, setUsernameModalRequired] = useState(false);
   const [usernameModalReason, setUsernameModalReason] = useState<string | null>(null);
   const [coachOpen, setCoachOpen] = useState(false);
+  const [afkAiActive, setAfkAiActive] = useState(false);
+  const afkAiActiveRef = useRef(false);
+  const lastActivityRef = useRef<number>(performance.now());
+  const roundOverRef = useRef(false);
+  const [camMenuOpen, setCamMenuOpen] = useState(false);
+  const [camSettings, setCamSettings] = useState<{
+    preset: 'default' | 'broadcast' | 'close' | 'high' | 'behind' | 'side';
+    zoom: number;
+    heightOffset: number;
+    yawDeg: number;
+    fov: number;
+  }>({
+    preset: 'default',
+    zoom: 1.0,
+    heightOffset: 0,
+    yawDeg: 0,
+    fov: 52,
+  });
+  const camSettingsRef = useRef(camSettings);
   const [username, setUsername] = useState<string | null>(null);
   const [deviceToken] = useState<string>(() => {
     try {
@@ -395,7 +418,12 @@ export function ThreeCandidatePrototype() {
   }, [fpsMode]);
 
   useEffect(() => {
-    pausedRef.current =
+    camSettingsRef.current = camSettings;
+  }, [camSettings]);
+
+  useEffect(() => {
+    const isPaused =
+      showLaunchScreen ||
       showHomeScreen ||
       showSignInScreen ||
       showUsernameModal ||
@@ -404,7 +432,24 @@ export function ThreeCandidatePrototype() {
       setupSport !== null ||
       Boolean(openDrawer) ||
       hubOpen;
-  }, [hubOpen, openDrawer, pauseMenuOpen, setupSport, showHomeScreen, showSignInScreen, showUsernameModal, sportPickerOpen]);
+    pausedRef.current = isPaused;
+    if (!isPaused) {
+      lastActivityRef.current = performance.now();
+    } else if (afkAiActiveRef.current) {
+      afkAiActiveRef.current = false;
+      setAfkAiActive(false);
+    }
+  }, [
+    hubOpen,
+    openDrawer,
+    pauseMenuOpen,
+    setupSport,
+    showHomeScreen,
+    showLaunchScreen,
+    showSignInScreen,
+    showUsernameModal,
+    sportPickerOpen,
+  ]);
 
   // Startup connection check & Auth state listener
   useEffect(() => {
@@ -1059,8 +1104,25 @@ export function ThreeCandidatePrototype() {
     };
     const onContextRestored = () => setContextLost(false);
 
+    const markUserActive = () => {
+      lastActivityRef.current = performance.now();
+      if (afkAiActiveRef.current) {
+        afkAiActiveRef.current = false;
+        setAfkAiActive(false);
+        inputRef.current.joystickX = 0;
+        inputRef.current.joystickY = 0;
+        inputRef.current.actionDown = false;
+        inputRef.current.sprintDown = false;
+      }
+    };
+
     window.addEventListener('keydown', onKeyDown, { passive: false });
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('keydown', markUserActive, { passive: true });
+    window.addEventListener('pointerdown', markUserActive, { passive: true });
+    window.addEventListener('pointermove', markUserActive, { passive: true });
+    window.addEventListener('touchstart', markUserActive, { passive: true });
+    window.addEventListener('wheel', markUserActive, { passive: true });
     window.addEventListener('blur', onBlur);
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
@@ -1122,6 +1184,14 @@ export function ThreeCandidatePrototype() {
     let currentFps = 60;
     let currentFrameMs = 16.6;
     let hudAccum = 0;
+    const baseCamPos = new THREE.Vector3();
+    const baseCamQuat = new THREE.Quaternion();
+    let hasBaseCam = false;
+    let lastCamSport: SportId = currentSportId;
+    const _camFwd = new THREE.Vector3();
+    const _camPivot = new THREE.Vector3();
+    const _camOff = new THREE.Vector3();
+    const _camUp = new THREE.Vector3(0, 1, 0);
 
     const tick = () => {
       if (disposed) return;
@@ -1141,8 +1211,58 @@ export function ThreeCandidatePrototype() {
       }
 
       if (!pausedRef.current) {
+        // Trigger AI Autopilot after 1 minute (60s) of user inactivity during active match
+        if (!roundOverRef.current && now - lastActivityRef.current >= AFK_TIMEOUT_MS) {
+          if (!afkAiActiveRef.current) {
+            afkAiActiveRef.current = true;
+            setAfkAiActive(true);
+          }
+          driveAfkAutopilot(currentSportId, elapsed, inputRef.current);
+        }
+
+        if (lastCamSport !== currentSportId) {
+          lastCamSport = currentSportId;
+          hasBaseCam = false;
+        }
+        if (hasBaseCam) {
+          camera.position.copy(baseCamPos);
+          camera.quaternion.copy(baseCamQuat);
+        }
+
         stadium.update(elapsed);
         const nextHud = games[currentSportId].update(dt, elapsed, inputRef.current, camera, isSoftwareGl);
+        roundOverRef.current = Boolean(nextHud.roundOver);
+
+        // Save the sport's true damped camera pose before applying non-destructive user adjustments
+        baseCamPos.copy(camera.position);
+        baseCamQuat.copy(camera.quaternion);
+        hasBaseCam = true;
+
+        // Apply live user camera adjustments cleanly on top of any sport's camera
+        const cs = camSettingsRef.current;
+        if (Math.abs(camera.fov - cs.fov) > 0.1) {
+          camera.fov = cs.fov;
+          camera.updateProjectionMatrix();
+        }
+        const hasCamOffset =
+          cs.preset !== 'default' ||
+          Math.abs(cs.zoom - 1) > 0.01 ||
+          Math.abs(cs.heightOffset) > 0.05 ||
+          Math.abs(cs.yawDeg) > 0.5;
+        if (hasCamOffset) {
+          _camFwd.set(0, 0, -1).applyQuaternion(baseCamQuat).normalize();
+          _camPivot.copy(baseCamPos).addScaledVector(_camFwd, 14);
+          _camOff.copy(baseCamPos).sub(_camPivot);
+
+          if (Math.abs(cs.yawDeg) > 0.5) {
+            _camOff.applyAxisAngle(_camUp, THREE.MathUtils.degToRad(cs.yawDeg));
+          }
+          _camOff.multiplyScalar(cs.zoom);
+          _camOff.y += cs.heightOffset;
+          camera.position.copy(_camPivot).add(_camOff);
+          if (camera.position.y < 1.2) camera.position.y = 1.2;
+          camera.lookAt(_camPivot);
+        }
 
         // Clear single-frame edge triggers
         inputRef.current.actionPressed = false;
@@ -1178,6 +1298,11 @@ export function ThreeCandidatePrototype() {
       resizeObserver.disconnect();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('keydown', markUserActive);
+      window.removeEventListener('pointerdown', markUserActive);
+      window.removeEventListener('pointermove', markUserActive);
+      window.removeEventListener('touchstart', markUserActive);
+      window.removeEventListener('wheel', markUserActive);
       window.removeEventListener('blur', onBlur);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
@@ -1331,6 +1456,18 @@ export function ThreeCandidatePrototype() {
         >
           <LayoutGrid className="h-3 w-3" />
           <span className="hidden sm:inline">HUB</span>
+        </button>
+        <button
+          type="button"
+          data-testid="camera-menu-btn"
+          onClick={() => setCamMenuOpen((v) => !v)}
+          className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-black cursor-pointer ${
+            camMenuOpen ? 'bg-cyan-400 text-slate-950' : 'bg-slate-800 text-cyan-300 hover:bg-slate-700'
+          }`}
+          title="Adjust Camera Angle, Zoom & Height"
+        >
+          <Camera className="h-3 w-3" />
+          <span className="hidden sm:inline">CAM</span>
         </button>
         <span className="font-semibold text-amber-300 tracking-wider uppercase">{activeSport === 'soccer' ? 'Football' : activeSport === 'table_tennis' ? 'Table Tennis' : activeSport}</span>
         <span
@@ -2184,11 +2321,133 @@ export function ThreeCandidatePrototype() {
         }}
       />
 
+      {camMenuOpen && !showHomeScreen && !showLaunchScreen && (
+        <div
+          data-testid="camera-panel"
+          data-ui-control="true"
+          className="pointer-events-auto fixed top-12 left-2.5 z-30 w-72 rounded-xl border border-cyan-400/50 bg-slate-950/95 p-3 shadow-2xl text-xs space-y-2.5"
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-black uppercase tracking-wider text-cyan-300">Camera Adjustments</span>
+            <button
+              type="button"
+              onClick={() =>
+                setCamSettings({ preset: 'default', zoom: 1, heightOffset: 0, yawDeg: 0, fov: 52 })
+              }
+              className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-200 hover:bg-slate-700 cursor-pointer"
+            >
+              Reset
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-1">
+            {(
+              [
+                { id: 'default', label: 'Default', zoom: 1.0, heightOffset: 0, yawDeg: 0, fov: 52 },
+                { id: 'broadcast', label: 'Broadcast', zoom: 1.25, heightOffset: 3.5, yawDeg: -25, fov: 46 },
+                { id: 'close', label: 'Close', zoom: 0.72, heightOffset: -1.0, yawDeg: 0, fov: 50 },
+                { id: 'high', label: 'Tactical', zoom: 1.45, heightOffset: 7.5, yawDeg: 0, fov: 56 },
+                { id: 'behind', label: 'Behind', zoom: 0.85, heightOffset: 0.6, yawDeg: 0, fov: 58 },
+                { id: 'side', label: 'Side', zoom: 1.1, heightOffset: 2.0, yawDeg: 68, fov: 50 },
+              ] as const
+            ).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() =>
+                  setCamSettings({
+                    preset: p.id,
+                    zoom: p.zoom,
+                    heightOffset: p.heightOffset,
+                    yawDeg: p.yawDeg,
+                    fov: p.fov,
+                  })
+                }
+                className={`rounded px-2 py-1 text-[10px] font-bold cursor-pointer ${
+                  camSettings.preset === p.id
+                    ? 'bg-cyan-400 text-slate-950'
+                    : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div className="space-y-1.5 text-[11px] text-slate-300">
+            <label className="flex items-center justify-between gap-2">
+              <span>Zoom</span>
+              <input
+                type="range"
+                min={0.65}
+                max={1.65}
+                step={0.05}
+                value={camSettings.zoom}
+                onChange={(e) => setCamSettings((c) => ({ ...c, zoom: Number(e.target.value) }))}
+                className="w-36 accent-cyan-400"
+              />
+              <span className="w-9 text-right font-mono text-amber-300">{camSettings.zoom.toFixed(2)}x</span>
+            </label>
+            <label className="flex items-center justify-between gap-2">
+              <span>Height</span>
+              <input
+                type="range"
+                min={-3}
+                max={10}
+                step={0.5}
+                value={camSettings.heightOffset}
+                onChange={(e) => setCamSettings((c) => ({ ...c, heightOffset: Number(e.target.value) }))}
+                className="w-36 accent-cyan-400"
+              />
+              <span className="w-9 text-right font-mono text-amber-300">{camSettings.heightOffset > 0 ? `+${camSettings.heightOffset}` : camSettings.heightOffset}</span>
+            </label>
+            <label className="flex items-center justify-between gap-2">
+              <span>Angle</span>
+              <input
+                type="range"
+                min={-120}
+                max={120}
+                step={2}
+                value={camSettings.yawDeg}
+                onChange={(e) => setCamSettings((c) => ({ ...c, yawDeg: Number(e.target.value) }))}
+                className="w-36 accent-cyan-400"
+              />
+              <span className="w-9 text-right font-mono text-amber-300">{camSettings.yawDeg}°</span>
+            </label>
+            <label className="flex items-center justify-between gap-2">
+              <span>FOV</span>
+              <input
+                type="range"
+                min={38}
+                max={78}
+                step={1}
+                value={camSettings.fov}
+                onChange={(e) => setCamSettings((c) => ({ ...c, fov: Number(e.target.value) }))}
+                className="w-36 accent-cyan-400"
+              />
+              <span className="w-9 text-right font-mono text-amber-300">{camSettings.fov}°</span>
+            </label>
+          </div>
+        </div>
+      )}
+
+      {afkAiActive && !showHomeScreen && !showLaunchScreen && (
+        <div
+          data-testid="afk-ai-banner"
+          className="pointer-events-none fixed top-14 left-1/2 -translate-x-1/2 z-30 rounded-lg border border-amber-400 bg-amber-950/92 px-3.5 py-1.5 text-xs font-black text-amber-200 shadow-lg"
+        >
+          AI Autoplay Active (1 min idle) — Move or tap to take over
+        </div>
+      )}
+
       <CoachAssistant
         open={coachOpen}
         onToggle={setCoachOpen}
         activeSport={showHomeScreen ? 'Home Screen' : activeSport}
         username={username}
+      />
+
+      <LaunchScreen
+        open={showLaunchScreen}
+        onComplete={() => setShowLaunchScreen(false)}
       />
     </div>
   );
