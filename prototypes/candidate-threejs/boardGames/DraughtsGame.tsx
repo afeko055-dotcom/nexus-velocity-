@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
+import { nexusAudio } from '../audio';
 import { DifficultyLevel } from '../types';
 
 type Color = 'r' | 'b';
@@ -133,43 +134,47 @@ export function DraughtsGame({
   }, [legal, selected]);
 
   return (
-    <div className="flex flex-col sm:flex-row gap-3 items-start justify-center">
-      <div className="grid grid-cols-8 border-2 border-amber-500/60 rounded overflow-hidden shadow-xl">
-        {board.map((row, r) =>
-          row.map((cell, c) => {
-            const dark = (r + c) % 2 === 1;
-            const tMove = targets.get(`${r},${c}`);
-            const isSel = selected?.[0] === r && selected?.[1] === c;
-            return (
-              <button
-                key={`${r}-${c}`}
-                type="button"
-                onClick={() => {
-                  if (over || (vsAi && turn === 'b')) return;
-                  if (tMove) applyAndAdvance(tMove, board, turn);
-                  else if (cell && cell.c === turn) setSelected([r, c]);
-                  else setSelected(null);
-                }}
-                className={`relative h-9 w-9 sm:h-11 sm:w-11 flex items-center justify-center ${
-                  isSel ? 'bg-amber-400' : dark ? 'bg-slate-800' : 'bg-amber-100'
-                }`}
-              >
-                {tMove && <span className="absolute h-4 w-4 rounded-full bg-emerald-400/80" />}
-                {cell && (
-                  <span
-                    className={`h-7 w-7 sm:h-8 sm:w-8 rounded-full border-2 flex items-center justify-center font-black text-[11px] shadow ${
-                      cell.c === 'r'
-                        ? 'border-rose-200 bg-rose-600 text-amber-200'
-                        : 'border-slate-400 bg-slate-950 text-amber-300'
-                    }`}
-                  >
-                    {cell.king ? '♛' : ''}
-                  </span>
-                )}
-              </button>
-            );
-          }),
-        )}
+    <div className="flex flex-col sm:flex-row gap-4 items-start justify-center">
+      <div className="rounded-2xl p-2.5 bg-gradient-to-br from-rose-950 via-stone-900 to-stone-950 border-2 border-amber-700/80 shadow-[0_14px_30px_rgba(0,0,0,0.65)] select-none">
+        <div className="grid grid-cols-8 rounded-lg overflow-hidden border border-amber-500/40 shadow-inner">
+          {board.map((row, r) =>
+            row.map((cell, c) => {
+              const dark = (r + c) % 2 === 1;
+              const tMove = targets.get(`${r},${c}`);
+              const isSel = selected?.[0] === r && selected?.[1] === c;
+              return (
+                <button
+                  key={`${r}-${c}`}
+                  type="button"
+                  onClick={() => {
+                    if (over || (vsAi && turn === 'b')) return;
+                    if (tMove) {
+                      nexusAudio.playGolfStrike(tMove.cap ? 0.8 : 0.42);
+                      applyAndAdvance(tMove, board, turn);
+                    } else if (cell && cell.c === turn) setSelected([r, c]);
+                    else setSelected(null);
+                  }}
+                  className={`relative h-10 w-10 sm:h-12 sm:w-12 flex items-center justify-center transition-colors ${
+                    isSel ? 'bg-amber-400' : dark ? 'bg-[#362822]' : 'bg-[#f1e1c6]'
+                  }`}
+                >
+                  {tMove && <span className="absolute h-4 w-4 rounded-full bg-emerald-400/90 shadow-md ring-2 ring-white/60" />}
+                  {cell && (
+                    <span
+                      className={`h-8 w-8 sm:h-9 sm:w-9 rounded-full border-2 flex items-center justify-center font-black text-sm shadow-[0_4px_6px_rgba(0,0,0,0.65),inset_0_2px_3px_rgba(255,255,255,0.4)] transition-transform ${
+                        cell.c === 'r'
+                          ? 'border-rose-200 bg-gradient-to-br from-rose-400 via-rose-600 to-rose-900 text-amber-200'
+                          : 'border-slate-500 bg-gradient-to-br from-slate-600 via-slate-900 to-black text-amber-300'
+                      }`}
+                    >
+                      {cell.king ? '♛' : ''}
+                    </span>
+                  )}
+                </button>
+              );
+            }),
+          )}
+        </div>
       </div>
 
       <div className="w-full sm:w-52 space-y-2 text-xs">

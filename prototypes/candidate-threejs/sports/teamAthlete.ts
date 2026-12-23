@@ -1,17 +1,56 @@
 import * as THREE from 'three';
 
+function createRobloxFaceDecal(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 160;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, c.width, c.height);
+
+  // Classic Roblox oval black eyes with crisp white highlight
+  for (const ex of [92, 164]) {
+    ctx.fillStyle = '#111111';
+    ctx.beginPath();
+    ctx.ellipse(ex, 64, 11, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(ex - 3.5, 57, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Cheerful classic Roblox curved smile
+  ctx.strokeStyle = '#111111';
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(128, 86, 36, Math.PI * 0.16, Math.PI * 0.84);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export interface SharedTeamResources {
   torsoGeo: THREE.BoxGeometry;
-  chestGeo: THREE.CylinderGeometry;
-  headGeo: THREE.SphereGeometry;
-  hairGeo: THREE.SphereGeometry;
-  limbUpperGeo: THREE.CylinderGeometry;
-  limbLowerGeo: THREE.CylinderGeometry;
+  chestGeo: THREE.BoxGeometry;
+  headGeo: THREE.LatheGeometry;
+  neckGeo: THREE.CylinderGeometry;
+  faceDecalGeo: THREE.CylinderGeometry;
+  hairGeo: THREE.BoxGeometry;
+  hairTuftGeo: THREE.BoxGeometry;
+  limbUpperGeo: THREE.BoxGeometry;
+  limbLowerGeo: THREE.BoxGeometry;
+  legUpperGeo: THREE.BoxGeometry;
+  legLowerGeo: THREE.BoxGeometry;
   shoeGeo: THREE.BoxGeometry;
   shortsGeo: THREE.BoxGeometry;
   ringGeo: THREE.RingGeometry;
   shadowGeo: THREE.PlaneGeometry;
   skinMat: THREE.MeshStandardMaterial;
+  faceDecalMat: THREE.MeshStandardMaterial;
+  faceDecalTex: THREE.CanvasTexture;
   hairMat: THREE.MeshStandardMaterial;
   sockMat: THREE.MeshStandardMaterial;
   shoeMat: THREE.MeshStandardMaterial;
@@ -21,46 +60,81 @@ export interface SharedTeamResources {
 }
 
 export function createSharedTeamResources(contactShadowMap: THREE.Texture): SharedTeamResources {
-  const torsoGeo = new THREE.BoxGeometry(0.46, 0.56, 0.25);
-  const chestGeo = new THREE.CylinderGeometry(0.24, 0.2, 0.58, 8);
-  const headGeo = new THREE.SphereGeometry(0.145, 10, 8);
-  const hairGeo = new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.58);
-  const limbUpperGeo = new THREE.CylinderGeometry(0.068, 0.056, 0.42, 6);
-  const limbLowerGeo = new THREE.CylinderGeometry(0.054, 0.044, 0.42, 6);
-  const shoeGeo = new THREE.BoxGeometry(0.11, 0.08, 0.22);
-  const shortsGeo = new THREE.BoxGeometry(0.42, 0.24, 0.24);
+  const torsoGeo = new THREE.BoxGeometry(0.56, 0.56, 0.30);
+  const chestGeo = new THREE.BoxGeometry(0.58, 0.14, 0.31);
+  // Iconic beveled Roblox cylindrical head
+  const headPts = [
+    new THREE.Vector2(0.0, -0.16),
+    new THREE.Vector2(0.125, -0.16),
+    new THREE.Vector2(0.168, -0.135),
+    new THREE.Vector2(0.18, -0.095),
+    new THREE.Vector2(0.18, 0.095),
+    new THREE.Vector2(0.168, 0.135),
+    new THREE.Vector2(0.125, 0.16),
+    new THREE.Vector2(0.0, 0.16),
+  ];
+  const headGeo = new THREE.LatheGeometry(headPts, 18);
+  const neckGeo = new THREE.CylinderGeometry(0.095, 0.105, 0.08, 12);
+  const faceDecalGeo = new THREE.CylinderGeometry(0.184, 0.184, 0.24, 16, 1, true, -Math.PI * 0.42, Math.PI * 0.84);
+  const hairGeo = new THREE.BoxGeometry(0.39, 0.12, 0.39);
+  const hairTuftGeo = new THREE.BoxGeometry(0.36, 0.08, 0.16);
+  const limbUpperGeo = new THREE.BoxGeometry(0.25, 0.28, 0.25);
+  const limbLowerGeo = new THREE.BoxGeometry(0.25, 0.34, 0.25);
+  const legUpperGeo = new THREE.BoxGeometry(0.255, 0.28, 0.26);
+  const legLowerGeo = new THREE.BoxGeometry(0.255, 0.28, 0.26);
+  const shoeGeo = new THREE.BoxGeometry(0.26, 0.10, 0.31);
+  const shortsGeo = new THREE.BoxGeometry(0.56, 0.20, 0.30);
   const ringGeo = new THREE.RingGeometry(0.48, 0.62, 20);
-  const shadowGeo = new THREE.PlaneGeometry(0.92, 0.92);
+  const shadowGeo = new THREE.PlaneGeometry(0.96, 0.96);
 
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xcf9670, roughness: 0.72, metalness: 0.02 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x1b1512, roughness: 0.85, metalness: 0.02 });
-  const sockMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.78 });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.45, metalness: 0.12 });
+  const faceDecalTex = createRobloxFaceDecal();
+
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf4c49c, roughness: 0.34, metalness: 0.04 });
+  const faceDecalMat = new THREE.MeshStandardMaterial({
+    map: faceDecalTex,
+    transparent: true,
+    alphaTest: 0.08,
+    roughness: 0.32,
+    metalness: 0.02,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x261a14, roughness: 0.36, metalness: 0.06 });
+  const sockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.36, metalness: 0.02 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.28, metalness: 0.08 });
   const shadowMat = new THREE.MeshBasicMaterial({
     map: contactShadowMap,
     transparent: true,
     depthWrite: false,
-    opacity: 0.52,
+    opacity: 0.45,
   });
   const activeRingMat = new THREE.MeshBasicMaterial({
     color: 0x38bdf8,
     side: THREE.DoubleSide,
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.92,
   });
 
   return {
     torsoGeo,
     chestGeo,
     headGeo,
+    neckGeo,
+    faceDecalGeo,
     hairGeo,
+    hairTuftGeo,
     limbUpperGeo,
     limbLowerGeo,
+    legUpperGeo,
+    legLowerGeo,
     shoeGeo,
     shortsGeo,
     ringGeo,
     shadowGeo,
     skinMat,
+    faceDecalMat,
+    faceDecalTex,
     hairMat,
     sockMat,
     shoeMat,
@@ -70,14 +144,21 @@ export function createSharedTeamResources(contactShadowMap: THREE.Texture): Shar
       torsoGeo.dispose();
       chestGeo.dispose();
       headGeo.dispose();
+      neckGeo.dispose();
+      faceDecalGeo.dispose();
       hairGeo.dispose();
+      hairTuftGeo.dispose();
       limbUpperGeo.dispose();
       limbLowerGeo.dispose();
+      legUpperGeo.dispose();
+      legLowerGeo.dispose();
       shoeGeo.dispose();
       shortsGeo.dispose();
       ringGeo.dispose();
       shadowGeo.dispose();
+      faceDecalTex.dispose();
       skinMat.dispose();
+      faceDecalMat.dispose();
       hairMat.dispose();
       sockMat.dispose();
       shoeMat.dispose();
@@ -109,6 +190,11 @@ export function createTeamPlayerRig(
   skinMat: THREE.MeshStandardMaterial,
   heightScale = 1.0,
 ): TeamPlayerRig {
+  // Give passed-in team kit & skin materials a crisp glossy Roblox toy-plastic finish
+  if (jerseyMat.roughness > 0.38) jerseyMat.roughness = 0.36;
+  if (shortsMat.roughness > 0.42) shortsMat.roughness = 0.38;
+  if (skinMat.roughness > 0.36) skinMat.roughness = 0.32;
+
   const root = new THREE.Group();
   const body = new THREE.Group();
   body.scale.setScalar(heightScale);
@@ -127,67 +213,90 @@ export function createTeamPlayerRig(
   ring.visible = false;
   root.add(ring);
 
-  // Torso (jersey)
+  // Blocky Roblox Torso (jersey)
   const torso = new THREE.Mesh(res.torsoGeo, jerseyMat);
-  torso.position.y = 1.18;
+  torso.position.y = 1.14;
   torso.castShadow = true;
   body.add(torso);
 
-  // Shorts
+  // Blocky Shorts / Hips (flush underneath torso)
   const shorts = new THREE.Mesh(res.shortsGeo, shortsMat);
-  shorts.position.y = 0.84;
+  shorts.position.y = 0.76;
+  shorts.castShadow = true;
   body.add(shorts);
 
-  // Head + Hair cap
+  // Neck stud + Iconic Beveled Cylinder Head + Smiling Decal + Blocky Hair
+  const neck = new THREE.Mesh(res.neckGeo, skinMat);
+  neck.position.y = 1.44;
+  body.add(neck);
+
   const head = new THREE.Mesh(res.headGeo, skinMat);
-  head.position.y = 1.62;
+  head.position.y = 1.61;
   head.castShadow = true;
   body.add(head);
 
+  const faceDecal = new THREE.Mesh(res.faceDecalGeo, res.faceDecalMat);
+  faceDecal.position.y = 1.60;
+  body.add(faceDecal);
+
   const hair = new THREE.Mesh(res.hairGeo, res.hairMat);
-  hair.position.y = 1.65;
-  hair.rotation.x = -0.18;
+  hair.position.set(0, 1.75, -0.01);
+  hair.castShadow = true;
   body.add(hair);
 
-  // Arms
+  const hairTuft = new THREE.Mesh(res.hairTuftGeo, res.hairMat);
+  hairTuft.position.set(0, 1.81, 0.09);
+  body.add(hairTuft);
+
+  // Blocky Arms (flush against side of 0.56-wide torso)
   const leftArm = new THREE.Group();
-  leftArm.position.set(-0.29, 1.4, 0);
+  leftArm.position.set(-0.405, 1.32, 0);
   const lArmMesh = new THREE.Mesh(res.limbUpperGeo, jerseyMat);
-  lArmMesh.position.y = -0.18;
+  lArmMesh.position.y = -0.06;
+  lArmMesh.castShadow = true;
   const lFore = new THREE.Mesh(res.limbLowerGeo, skinMat);
-  lFore.position.y = -0.45;
+  lFore.position.y = -0.37;
+  lFore.castShadow = true;
   leftArm.add(lArmMesh, lFore);
   body.add(leftArm);
 
   const rightArm = new THREE.Group();
-  rightArm.position.set(0.29, 1.4, 0);
+  rightArm.position.set(0.405, 1.32, 0);
   const rArmMesh = new THREE.Mesh(res.limbUpperGeo, jerseyMat);
-  rArmMesh.position.y = -0.18;
+  rArmMesh.position.y = -0.06;
+  rArmMesh.castShadow = true;
   const rFore = new THREE.Mesh(res.limbLowerGeo, skinMat);
-  rFore.position.y = -0.45;
+  rFore.position.y = -0.37;
+  rFore.castShadow = true;
   rightArm.add(rArmMesh, rFore);
   body.add(rightArm);
 
-  // Legs + Shoes
+  // Blocky Legs + Chunky Shoes (flush bottom at y=0)
   const leftLeg = new THREE.Group();
-  leftLeg.position.set(-0.115, 0.78, 0);
-  const lThigh = new THREE.Mesh(res.limbUpperGeo, skinMat);
-  lThigh.position.y = -0.2;
-  const lCalf = new THREE.Mesh(res.limbLowerGeo, res.sockMat);
-  lCalf.position.y = -0.54;
+  leftLeg.position.set(-0.14, 0.66, 0);
+  const lThigh = new THREE.Mesh(res.legUpperGeo, skinMat);
+  lThigh.position.y = -0.14;
+  lThigh.castShadow = true;
+  const lCalf = new THREE.Mesh(res.legLowerGeo, res.sockMat);
+  lCalf.position.y = -0.42;
+  lCalf.castShadow = true;
   const lShoe = new THREE.Mesh(res.shoeGeo, res.shoeMat);
-  lShoe.position.set(0, -0.74, 0.05);
+  lShoe.position.set(0, -0.61, 0.025);
+  lShoe.castShadow = true;
   leftLeg.add(lThigh, lCalf, lShoe);
   body.add(leftLeg);
 
   const rightLeg = new THREE.Group();
-  rightLeg.position.set(0.115, 0.78, 0);
-  const rThigh = new THREE.Mesh(res.limbUpperGeo, skinMat);
-  rThigh.position.y = -0.2;
-  const rCalf = new THREE.Mesh(res.limbLowerGeo, res.sockMat);
-  rCalf.position.y = -0.54;
+  rightLeg.position.set(0.14, 0.66, 0);
+  const rThigh = new THREE.Mesh(res.legUpperGeo, skinMat);
+  rThigh.position.y = -0.14;
+  rThigh.castShadow = true;
+  const rCalf = new THREE.Mesh(res.legLowerGeo, res.sockMat);
+  rCalf.position.y = -0.42;
+  rCalf.castShadow = true;
   const rShoe = new THREE.Mesh(res.shoeGeo, res.shoeMat);
-  rShoe.position.set(0, -0.74, 0.05);
+  rShoe.position.set(0, -0.61, 0.025);
+  rShoe.castShadow = true;
   rightLeg.add(rThigh, rCalf, rShoe);
   body.add(rightLeg);
 

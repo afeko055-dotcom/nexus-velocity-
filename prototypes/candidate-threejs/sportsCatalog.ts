@@ -60,6 +60,7 @@ export interface SportStatEntry {
 
 export interface PlayerCareerData {
   ownerId: string;
+  username?: string;
   displayName: string;
   nationality: string;
   dominantHand: 'right' | 'left';
@@ -112,6 +113,7 @@ export function createEmptySportStats(): Record<SportId, SportStatEntry> {
     volleyball: { matches: 0, wins: 0, bestScore: 0, pointsScored: 0 },
     golf: { matches: 0, wins: 0, bestScore: 0, pointsScored: 0 },
     squash: { matches: 0, wins: 0, bestScore: 0, pointsScored: 0 },
+    table_tennis: { matches: 0, wins: 0, bestScore: 0, pointsScored: 0 },
   };
 }
 
@@ -378,6 +380,7 @@ export const AI_OPPONENT_NAMES: Record<SportId, string[]> = {
   volleyball: ['Sofia Conti', 'Bram Visser', 'Kaito Sato', 'Maya Alvarez', 'Lukas Weber'],
   golf: ['Arthur Reid', 'Hannah Scott', 'Jonas Holm', 'Priya Patel', 'Owen Grant'],
   squash: ['Zack Vance', 'Oliver King', 'Viktor Rask', 'Tariq Al-Mansoor', 'Liam Vance'],
+  table_tennis: ['Lin Wei', 'Haruto Sato', 'Timo Becker', 'Sofia Chen', 'Yuki Tanaka'],
 };
 
 export function getSportLabel(id: SportId): string {
@@ -396,6 +399,8 @@ export function getSportLabel(id: SportId): string {
       return 'Golf';
     case 'squash':
       return 'Squash';
+    case 'table_tennis':
+      return 'Table Tennis';
   }
 }
 

@@ -53,81 +53,43 @@ export interface ArticulatedAthlete {
   dispose: () => void;
 }
 
-function createFaceTexture(skinHex: number, hairHex: number): THREE.CanvasTexture {
+function createRobloxFaceDecal(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 256;
-  c.height = 256;
+  c.height = 176;
   const ctx = c.getContext('2d')!;
-  const skinColor = new THREE.Color(skinHex);
-  const baseStyle = `#${skinColor.getHexString()}`;
-  const hairColor = new THREE.Color(hairHex);
-  const hairStyle = `#${hairColor.getHexString()}`;
+  ctx.clearRect(0, 0, c.width, c.height);
 
-  ctx.fillStyle = baseStyle;
-  ctx.fillRect(0, 0, 256, 256);
-
-  // Realistic forehead, cheek & jaw shading
-  const cheekGradL = ctx.createRadialGradient(84, 152, 4, 84, 152, 34);
-  cheekGradL.addColorStop(0, 'rgba(190, 95, 80, 0.16)');
-  cheekGradL.addColorStop(1, 'rgba(190, 95, 80, 0)');
-  ctx.fillStyle = cheekGradL;
-  ctx.fillRect(40, 110, 90, 90);
-
-  const cheekGradR = ctx.createRadialGradient(172, 152, 4, 172, 152, 34);
-  cheekGradR.addColorStop(0, 'rgba(190, 95, 80, 0.16)');
-  cheekGradR.addColorStop(1, 'rgba(190, 95, 80, 0)');
-  ctx.fillStyle = cheekGradR;
-  ctx.fillRect(130, 110, 90, 90);
-
-  // Eyebrows
-  ctx.fillStyle = hairStyle;
+  // Subtle clean eyebrows
+  ctx.strokeStyle = '#1f1612';
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.ellipse(98, 108, 16, 4.2, -0.08, 0, Math.PI * 2);
-  ctx.ellipse(158, 108, 16, 4.2, 0.08, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.moveTo(74, 42);
+  ctx.quadraticCurveTo(92, 34, 110, 42);
+  ctx.moveTo(146, 42);
+  ctx.quadraticCurveTo(164, 34, 182, 42);
+  ctx.stroke();
 
-  // Sclera & irises
-  for (const ex of [98, 158]) {
-    ctx.fillStyle = '#f8fafc';
+  // Iconic bold oval black Roblox eyes with tiny white shine
+  for (const ex of [92, 164]) {
+    ctx.fillStyle = '#0f0f0f';
     ctx.beginPath();
-    ctx.ellipse(ex, 124, 11, 6.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#3b2c20';
-    ctx.beginPath();
-    ctx.arc(ex, 124, 4.8, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#09090b';
-    ctx.beginPath();
-    ctx.arc(ex, 124, 2.3, 0, Math.PI * 2);
+    ctx.ellipse(ex, 74, 12, 17, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(ex + 1.5, 122, 1.3, 0, Math.PI * 2);
+    ctx.arc(ex - 3.5, 67, 3.6, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.strokeStyle = 'rgba(24, 16, 12, 0.72)';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.arc(ex, 125, 10.5, Math.PI * 1.12, Math.PI * 1.88);
-    ctx.stroke();
   }
 
-  // Nose bridge shading
-  ctx.fillStyle = 'rgba(92, 54, 38, 0.22)';
-  ctx.beginPath();
-  ctx.ellipse(128, 152, 9, 4.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Lips
-  ctx.strokeStyle = 'rgba(138, 72, 62, 0.75)';
-  ctx.lineWidth = 3.2;
+  // Classic happy Roblox curved smile
+  ctx.strokeStyle = '#0f0f0f';
+  ctx.lineWidth = 10.5;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(112, 178);
-  ctx.quadraticCurveTo(128, 184, 144, 178);
+  ctx.arc(128, 96, 38, Math.PI * 0.16, Math.PI * 0.84);
   ctx.stroke();
 
   const tex = new THREE.CanvasTexture(c);
@@ -171,7 +133,7 @@ export function createRealisticAthlete(opts: AthleteOptions): ArticulatedAthlete
   const materials: THREE.Material[] = [];
   const textures: THREE.Texture[] = [];
 
-  const faceTex = createFaceTexture(opts.skinHex, opts.hairHex);
+  const faceTex = createRobloxFaceDecal();
   const jerseyCanvas = document.createElement('canvas');
   jerseyCanvas.width = 256;
   jerseyCanvas.height = 256;
@@ -183,56 +145,57 @@ export function createRealisticAthlete(opts: AthleteOptions): ArticulatedAthlete
 
   const skinMat = new THREE.MeshPhysicalMaterial({
     color: opts.skinHex,
-    roughness: 0.58,
-    metalness: 0.02,
-    sheen: 0.35,
-    sheenRoughness: 0.65,
-    sheenColor: new THREE.Color(0xffbfa0),
+    roughness: 0.32,
+    metalness: 0.04,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.35,
   });
-  const faceMat = new THREE.MeshPhysicalMaterial({
+  const faceMat = new THREE.MeshStandardMaterial({
     map: faceTex,
-    roughness: 0.56,
+    transparent: true,
+    alphaTest: 0.08,
+    roughness: 0.30,
     metalness: 0.02,
-    sheen: 0.3,
-    sheenColor: new THREE.Color(0xffc9ad),
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const jerseyMat = new THREE.MeshPhysicalMaterial({
     map: jerseyTex,
-    roughness: 0.78,
-    metalness: 0.04,
-    sheen: 0.45,
-    sheenRoughness: 0.65,
-    sheenColor: new THREE.Color(0xffffff),
+    roughness: 0.38,
+    metalness: 0.05,
+    clearcoat: 0.20,
+    clearcoatRoughness: 0.40,
   });
   const shortsMat = new THREE.MeshStandardMaterial({
     color: opts.shortsHex,
-    roughness: 0.82,
+    roughness: 0.40,
     metalness: 0.04,
   });
   const hairMat = new THREE.MeshStandardMaterial({
     color: opts.hairHex,
-    roughness: 0.62,
+    roughness: 0.36,
     metalness: 0.08,
   });
-  const sockMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.88 });
+  const sockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.36, metalness: 0.02 });
   const shoeMat = new THREE.MeshStandardMaterial({
     color: opts.shoeHex ?? 0xf1f5f9,
-    roughness: 0.42,
-    metalness: 0.14,
+    roughness: 0.28,
+    metalness: 0.12,
   });
   const soleMat = new THREE.MeshStandardMaterial({
     color: opts.racketAccent ?? 0x0f172a,
-    roughness: 0.68,
+    roughness: 0.40,
   });
   const accentMat = new THREE.MeshStandardMaterial({
     color: opts.accentColor,
-    roughness: 0.55,
-    metalness: 0.15,
+    roughness: 0.34,
+    metalness: 0.12,
   });
   const rAccentMat = new THREE.MeshStandardMaterial({
     color: opts.racketAccent ?? 0x0284c7,
-    metalness: 0.75,
-    roughness: 0.25,
+    metalness: 0.65,
+    roughness: 0.24,
   });
   const handMatUse = new THREE.MeshStandardMaterial({
     color: opts.hasGloves ? (opts.gloveHex ?? 0xfacc15) : opts.skinHex,
@@ -266,40 +229,29 @@ export function createRealisticAthlete(opts: AthleteOptions): ArticulatedAthlete
     watchMat,
   );
 
-  // Sculpted Torso using LatheGeometry (athletic V-taper)
-  const torsoPts = [
-    new THREE.Vector2(0.01, 0.0),
-    new THREE.Vector2(0.16, 0.02),
-    new THREE.Vector2(0.165, 0.16),
-    new THREE.Vector2(0.205, 0.36),
-    new THREE.Vector2(0.225, 0.52),
-    new THREE.Vector2(0.14, 0.62),
-    new THREE.Vector2(0.01, 0.64),
-  ];
-  const torsoGeo = new THREE.LatheGeometry(torsoPts, 18);
-  torsoGeo.scale(1.18, 1.0, 0.78);
-  const pelvisGeo = new THREE.SphereGeometry(0.19, 14, 10);
-  pelvisGeo.scale(1.18, 0.68, 0.82);
+  // Iconic blocky Roblox Torso & Pelvis (flush toy-figure seams)
+  const torsoGeo = new THREE.BoxGeometry(0.56, 0.56, 0.30);
+  const pelvisGeo = new THREE.BoxGeometry(0.56, 0.18, 0.30);
   geometries.push(torsoGeo, pelvisGeo);
 
   const torsoPivot = new THREE.Group();
-  torsoPivot.position.y = 0.88;
+  torsoPivot.position.y = 0.80;
   const pelvis = new THREE.Mesh(pelvisGeo, shortsMat);
-  pelvis.position.y = 0.02;
+  pelvis.position.y = 0.09;
   pelvis.castShadow = true;
+  pelvis.receiveShadow = true;
   const torso = new THREE.Mesh(torsoGeo, jerseyMat);
-  torso.position.y = 0.04;
+  torso.position.y = 0.46;
   torso.castShadow = true;
   torso.receiveShadow = true;
 
-  const shoulderCapGeo = new THREE.SphereGeometry(0.095, 12, 10);
-  const sleeveGeo = new THREE.CylinderGeometry(0.088, 0.072, 0.16, 12);
-  const upperArmGeo = new THREE.CapsuleGeometry(0.062, 0.22, 5, 10);
-  const forearmGeo = new THREE.CapsuleGeometry(0.049, 0.21, 5, 10);
-  const bandGeo = new THREE.CylinderGeometry(0.052, 0.052, 0.055, 12);
-  const handGeo = new THREE.SphereGeometry(0.052, 10, 8);
-  handGeo.scale(0.85, 1.15, 0.75);
-  const watchGeo = new THREE.BoxGeometry(0.06, 0.045, 0.06);
+  const shoulderCapGeo = new THREE.BoxGeometry(0.26, 0.16, 0.26);
+  const sleeveGeo = new THREE.BoxGeometry(0.265, 0.10, 0.265);
+  const upperArmGeo = new THREE.BoxGeometry(0.25, 0.22, 0.25);
+  const forearmGeo = new THREE.BoxGeometry(0.25, 0.28, 0.25);
+  const bandGeo = new THREE.BoxGeometry(0.265, 0.06, 0.265);
+  const handGeo = new THREE.BoxGeometry(0.24, 0.14, 0.23);
+  const watchGeo = new THREE.BoxGeometry(0.08, 0.06, 0.09);
   geometries.push(shoulderCapGeo, sleeveGeo, upperArmGeo, forearmGeo, bandGeo, handGeo, watchGeo);
 
   const wristBands: THREE.Mesh[] = [];
@@ -307,49 +259,50 @@ export function createRealisticAthlete(opts: AthleteOptions): ArticulatedAthlete
 
   const buildArm = (side: -1 | 1, withRacket: boolean) => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.285, 0.56, 0);
+    shoulder.position.set(side * 0.41, 0.65, 0);
 
     const cap = new THREE.Mesh(shoulderCapGeo, jerseyMat);
+    cap.position.y = -0.02;
     cap.castShadow = true;
-    const sleeve = new THREE.Mesh(sleeveGeo, jerseyMat);
-    sleeve.position.y = -0.06;
+    const sleeve = new THREE.Mesh(sleeveGeo, accentMat);
+    sleeve.position.y = -0.11;
 
     const upperArm = new THREE.Mesh(upperArmGeo, skinMat);
-    upperArm.position.y = -0.2;
+    upperArm.position.y = -0.19;
     upperArm.castShadow = true;
 
     const elbow = new THREE.Group();
-    elbow.position.set(0, -0.32, 0);
+    elbow.position.set(0, -0.30, 0);
 
     const forearm = new THREE.Mesh(forearmGeo, skinMat);
-    forearm.position.y = -0.14;
+    forearm.position.y = -0.12;
     forearm.castShadow = true;
 
     const wristBand = new THREE.Mesh(bandGeo, accentMat);
-    wristBand.position.y = -0.24;
+    wristBand.position.y = -0.22;
     wristBand.visible = opts.hasWristbands ?? true;
     wristBands.push(wristBand);
 
     const hand = new THREE.Mesh(handGeo, opts.hasGloves ? handMatUse : skinMat);
-    hand.scale.setScalar(opts.hasGloves ? 1.45 : 1.0);
-    hand.position.y = -0.3;
+    hand.scale.setScalar(opts.hasGloves ? 1.25 : 1.0);
+    hand.position.y = -0.30;
 
     elbow.add(forearm, wristBand, hand);
 
     if (side === -1) {
       watchMesh = new THREE.Mesh(watchGeo, watchMat);
-      watchMesh.position.set(-0.02, -0.21, 0.025);
+      watchMesh.position.set(-0.11, -0.20, 0.03);
       watchMesh.visible = Boolean(opts.hasWatch);
       elbow.add(watchMesh);
     }
 
     if (withRacket) {
-      const gripMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
+      const gripMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.45 });
       const strMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, wireframe: true });
       materials.push(gripMat, strMat);
 
       const racket = new THREE.Group();
-      racket.position.set(0, -0.32, 0.12);
+      racket.position.set(0, -0.31, 0.16);
       racket.rotation.x = Math.PI * 0.42;
 
       if (opts.isBadmintonRacket) {
@@ -397,36 +350,37 @@ export function createRealisticAthlete(opts: AthleteOptions): ArticulatedAthlete
   const leftArm = buildArm(-1, false);
   const rightArm = buildArm(1, Boolean(opts.hasRacket));
 
-  const thighGeo = new THREE.CapsuleGeometry(0.092, 0.28, 5, 12);
-  const shortLegGeo = new THREE.CylinderGeometry(0.108, 0.115, 0.26, 12);
-  const calfGeo = new THREE.CapsuleGeometry(0.068, 0.26, 5, 10);
-  const sockGeo = new THREE.CylinderGeometry(0.064, 0.056, 0.16, 10);
-  const shoeUpperGeo = new THREE.CapsuleGeometry(0.068, 0.14, 5, 10);
-  const soleGeo = new THREE.BoxGeometry(0.135, 0.036, 0.265);
+  // Chunky blocky Roblox Legs & Sneakers (ground flush at y=0)
+  const thighGeo = new THREE.BoxGeometry(0.255, 0.24, 0.26);
+  const shortLegGeo = new THREE.BoxGeometry(0.265, 0.20, 0.27);
+  const calfGeo = new THREE.BoxGeometry(0.255, 0.26, 0.26);
+  const sockGeo = new THREE.BoxGeometry(0.262, 0.15, 0.268);
+  const shoeUpperGeo = new THREE.BoxGeometry(0.27, 0.10, 0.32);
+  const soleGeo = new THREE.BoxGeometry(0.28, 0.04, 0.33);
   geometries.push(thighGeo, shortLegGeo, calfGeo, sockGeo, shoeUpperGeo, soleGeo);
 
   const buildLeg = (side: -1 | 1) => {
     const hip = new THREE.Group();
-    hip.position.set(side * 0.125, 0.84, 0);
+    hip.position.set(side * 0.145, 0.80, 0);
     const shortLeg = new THREE.Mesh(shortLegGeo, shortsMat);
-    shortLeg.position.y = -0.1;
+    shortLeg.position.y = -0.09;
     shortLeg.castShadow = true;
     const thigh = new THREE.Mesh(thighGeo, skinMat);
-    thigh.position.y = -0.22;
+    thigh.position.y = -0.24;
     thigh.castShadow = true;
     const knee = new THREE.Group();
-    knee.position.y = -0.4;
+    knee.position.y = -0.36;
     const calf = new THREE.Mesh(calfGeo, skinMat);
-    calf.position.y = -0.19;
+    calf.position.y = -0.14;
     calf.castShadow = true;
     const sock = new THREE.Mesh(sockGeo, sockMat);
-    sock.position.y = -0.32;
+    sock.position.y = -0.27;
+    sock.castShadow = true;
     const shoe = new THREE.Mesh(shoeUpperGeo, shoeMat);
-    shoe.rotation.x = Math.PI / 2;
-    shoe.position.set(0, -0.39, 0.055);
+    shoe.position.set(0, -0.37, 0.03);
     shoe.castShadow = true;
     const sole = new THREE.Mesh(soleGeo, soleMat);
-    sole.position.set(0, -0.435, 0.055);
+    sole.position.set(0, -0.42, 0.03);
     knee.add(calf, sock, shoe, sole);
     hip.add(shortLeg, thigh, knee);
     return { hip, knee };
@@ -435,73 +389,81 @@ export function createRealisticAthlete(opts: AthleteOptions): ArticulatedAthlete
   const leftLeg = buildLeg(-1);
   const rightLeg = buildLeg(1);
 
-  // Head, Face, Hair Styles, Headband & Sunglasses
+  // Iconic Beveled Cylindrical Roblox Head, Smiling Face Decal, Blocky Hair, Headband & Sunglasses
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.78, 0);
+  headGroup.position.set(0, 0.94, 0);
 
-  const neckGeo = new THREE.CylinderGeometry(0.06, 0.072, 0.14, 12);
-  const headGeo = new THREE.SphereGeometry(0.145, 20, 16);
-  headGeo.scale(0.92, 1.08, 0.96);
-  const earGeo = new THREE.SphereGeometry(0.032, 8, 8);
-  earGeo.scale(0.5, 1.0, 0.75);
-  const noseGeo = new THREE.ConeGeometry(0.024, 0.055, 8);
-  const hairTopGeo = new THREE.SphereGeometry(0.152, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58);
-  const hairBackGeo = new THREE.SphereGeometry(0.145, 14, 10, 0, Math.PI * 2, Math.PI * 0.28, Math.PI * 0.52);
-  const ponytailGeo = new THREE.CapsuleGeometry(0.042, 0.18, 4, 8);
-  const bandHeadGeo = new THREE.CylinderGeometry(0.146, 0.146, 0.048, 18);
-  const shadesGeo = new THREE.BoxGeometry(0.22, 0.052, 0.04);
-  geometries.push(neckGeo, headGeo, earGeo, noseGeo, hairTopGeo, hairBackGeo, ponytailGeo, bandHeadGeo, shadesGeo);
+  const neckGeo = new THREE.CylinderGeometry(0.10, 0.11, 0.09, 14);
+  const headPts = [
+    new THREE.Vector2(0.0, -0.165),
+    new THREE.Vector2(0.13, -0.165),
+    new THREE.Vector2(0.175, -0.14),
+    new THREE.Vector2(0.19, -0.095),
+    new THREE.Vector2(0.19, 0.095),
+    new THREE.Vector2(0.175, 0.14),
+    new THREE.Vector2(0.13, 0.165),
+    new THREE.Vector2(0.0, 0.165),
+  ];
+  const headGeo = new THREE.LatheGeometry(headPts, 20);
+  const faceDecalGeo = new THREE.CylinderGeometry(0.194, 0.194, 0.25, 18, 1, true, -Math.PI * 0.42, Math.PI * 0.84);
+  const hairTopGeo = new THREE.BoxGeometry(0.41, 0.13, 0.41);
+  const hairBackGeo = new THREE.BoxGeometry(0.40, 0.22, 0.14);
+  const hairTuftGeo = new THREE.BoxGeometry(0.36, 0.09, 0.18);
+  const ponytailGeo = new THREE.BoxGeometry(0.14, 0.26, 0.14);
+  const bandHeadGeo = new THREE.CylinderGeometry(0.196, 0.196, 0.055, 20);
+  const shadesGeo = new THREE.BoxGeometry(0.32, 0.075, 0.055);
+  geometries.push(neckGeo, headGeo, faceDecalGeo, hairTopGeo, hairBackGeo, hairTuftGeo, ponytailGeo, bandHeadGeo, shadesGeo);
 
   const neck = new THREE.Mesh(neckGeo, skinMat);
-  neck.position.y = -0.11;
-  const head = new THREE.Mesh(headGeo, faceMat);
-  head.rotation.y = -Math.PI / 2;
+  neck.position.y = -0.17;
+  const head = new THREE.Mesh(headGeo, skinMat);
   head.castShadow = true;
-  const earL = new THREE.Mesh(earGeo, skinMat);
-  earL.position.set(-0.132, 0, -0.01);
-  const earR = new THREE.Mesh(earGeo, skinMat);
-  earR.position.set(0.132, 0, -0.01);
-  const nose = new THREE.Mesh(noseGeo, skinMat);
-  nose.rotation.x = Math.PI / 2;
-  nose.position.set(0, -0.008, 0.138);
+  const faceDecal = new THREE.Mesh(faceDecalGeo, faceMat);
+  faceDecal.position.y = -0.005;
 
   const hairTop = new THREE.Mesh(hairTopGeo, hairMat);
-  hairTop.position.set(0, 0.025, -0.012);
+  hairTop.position.set(0, 0.16, -0.01);
   hairTop.castShadow = true;
+  const hairTuft = new THREE.Mesh(hairTuftGeo, hairMat);
+  hairTuft.position.set(0, 0.21, 0.08);
+  hairTuft.castShadow = true;
   const hairBack = new THREE.Mesh(hairBackGeo, hairMat);
-  hairBack.position.set(0, 0.01, -0.025);
+  hairBack.position.set(0, 0.05, -0.16);
+  hairBack.castShadow = true;
 
   const styleChoice = opts.hairstyle ?? 'short';
   if (styleChoice === 'buzz') {
-    hairTop.scale.set(0.92, 0.85, 0.96);
+    hairTop.scale.set(0.95, 0.55, 0.95);
+    hairTuft.visible = false;
     hairBack.visible = false;
   } else if (styleChoice === 'curly') {
-    hairTop.scale.set(1.06, 1.18, 1.06);
+    hairTop.scale.set(1.12, 1.32, 1.12);
+    hairTuft.scale.set(1.1, 1.3, 1.1);
   } else if (styleChoice === 'long') {
-    hairBack.scale.set(1.04, 1.38, 1.04);
-    hairBack.position.y = -0.04;
-  } else {
-    hairTop.scale.set(0.96, 1.05, 1.0);
-    hairBack.scale.set(0.94, 0.92, 0.92);
+    hairBack.scale.set(1.06, 1.85, 1.0);
+    hairBack.position.y = -0.08;
+  } else if (styleChoice === 'fade') {
+    hairTop.scale.set(0.96, 1.0, 0.96);
+    hairBack.scale.set(0.96, 0.55, 0.9);
+    hairBack.position.y = 0.09;
   }
 
-  headGroup.add(neck, head, earL, earR, nose, hairTop, hairBack);
+  headGroup.add(neck, head, faceDecal, hairTop, hairTuft, hairBack);
 
   if (styleChoice === 'ponytail') {
     const tail = new THREE.Mesh(ponytailGeo, hairMat);
-    tail.position.set(0, 0.02, -0.17);
-    tail.rotation.x = 0.45;
+    tail.position.set(0, 0.02, -0.25);
+    tail.rotation.x = 0.35;
     headGroup.add(tail);
   }
 
   const headbandMesh = new THREE.Mesh(bandHeadGeo, accentMat);
-  headbandMesh.scale.set(0.96, 1.0, 1.01);
-  headbandMesh.position.set(0, 0.055, 0.0);
+  headbandMesh.position.set(0, 0.095, 0.0);
   headbandMesh.visible = Boolean(opts.hasHeadband);
   headGroup.add(headbandMesh);
 
   const shadesMesh = new THREE.Mesh(shadesGeo, glassesMat);
-  shadesMesh.position.set(0, 0.015, 0.13);
+  shadesMesh.position.set(0, 0.02, 0.185);
   shadesMesh.visible = Boolean(opts.hasSunglasses);
   headGroup.add(shadesMesh);
 

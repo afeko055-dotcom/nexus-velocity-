@@ -9,6 +9,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -109,10 +110,17 @@ function generateRoomCode(): string {
 }
 
 function clampProfilePayload(profile: PlayerCareerData) {
+  const validUsername =
+    typeof profile.username === 'string' && validateUsernameFormat(profile.username).valid
+      ? validateUsernameFormat(profile.username).clean
+      : undefined;
+  const safeDisplayName = (profile.displayName || '').trim().slice(0, 32) || 'Pro Athlete';
+  const safeNationality = (profile.nationality || '').trim().slice(0, 3).toUpperCase();
   return {
     ownerId: profile.ownerId,
-    displayName: (profile.displayName || 'Pro Athlete').trim().slice(0, 32),
-    nationality: (profile.nationality || 'USA').trim().slice(0, 3).toUpperCase(),
+    ...(validUsername ? { username: validUsername } : {}),
+    displayName: safeDisplayName,
+    nationality: safeNationality.length >= 2 ? safeNationality : 'USA',
     dominantHand: profile.dominantHand === 'left' ? 'left' : 'right',
     preferredSport: profile.preferredSport,
     playingPosition: (profile.playingPosition || 'All-Rounder').slice(0, 24),
@@ -129,45 +137,81 @@ function clampProfilePayload(profile: PlayerCareerData) {
   };
 }
 
-export async function loadOrCreatePlayerProfile(
+const inFlightProfileLoads = new Map<string, Promise<PlayerCareerData>>();
+
+export function loadOrCreatePlayerProfile(
   uid: string,
   fallbackName: string,
 ): Promise<PlayerCareerData> {
-  const path = `playerProfiles/${uid}`;
-  try {
+  const existingPromise = inFlightProfileLoads.get(uid);
+  if (existingPromise) return existingPromise;
+
+  const task = (async (): Promise<PlayerCareerData> => {
+    const path = `playerProfiles/${uid}`;
     const ref = doc(db, 'playerProfiles', uid);
-    const snap = await getDoc(ref);
-    if (snap.exists()) {
-      const data = snap.data() as PlayerCareerData;
+    const lbRef = doc(db, 'leaderboard', uid);
+
+    let existingSnap;
+    try {
+      existingSnap = await getDoc(ref);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+
+    if (existingSnap.exists()) {
+      const data = existingSnap.data() as PlayerCareerData;
       return {
         ...createDefaultProfile(uid, data.displayName || fallbackName),
         ...data,
         ownerId: uid,
       };
     }
-    const fresh = createDefaultProfile(uid, fallbackName.slice(0, 32) || 'Pro Athlete');
+
+    const safeFallback = (fallbackName || '').trim().slice(0, 32) || 'Pro Athlete';
+    const fresh = createDefaultProfile(uid, safeFallback);
     const clean = clampProfilePayload(fresh);
-    await setDoc(ref, {
-      ...clean,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    // Also publish non-PII leaderboard record
-    await setDoc(doc(db, 'leaderboard', uid), {
-      ownerId: uid,
-      displayName: clean.displayName,
-      nationality: clean.nationality,
-      preferredSport: clean.preferredSport,
-      level: clean.level,
-      rating: clean.rating,
-      wins: clean.wins,
-      losses: clean.losses,
-      updatedAt: serverTimestamp(),
-    });
-    return fresh;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
+
+    try {
+      return await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (snap.exists()) {
+          const data = snap.data() as PlayerCareerData;
+          return {
+            ...createDefaultProfile(uid, data.displayName || safeFallback),
+            ...data,
+            ownerId: uid,
+          };
+        }
+        const lbSnap = await tx.get(lbRef);
+        tx.set(ref, {
+          ...clean,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        if (!lbSnap.exists()) {
+          tx.set(lbRef, {
+            ownerId: uid,
+            displayName: clean.displayName,
+            nationality: clean.nationality,
+            preferredSport: clean.preferredSport,
+            level: clean.level,
+            rating: clean.rating,
+            wins: clean.wins,
+            losses: clean.losses,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        return fresh;
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  })().finally(() => {
+    inFlightProfileLoads.delete(uid);
+  });
+
+  inFlightProfileLoads.set(uid, task);
+  return task;
 }
 
 export async function savePlayerProfile(profile: PlayerCareerData): Promise<void> {
@@ -177,6 +221,7 @@ export async function savePlayerProfile(profile: PlayerCareerData): Promise<void
   try {
     const clean = clampProfilePayload(profile);
     await updateDoc(doc(db, 'playerProfiles', uid), {
+      ...(clean.username ? { username: clean.username } : {}),
       displayName: clean.displayName,
       nationality: clean.nationality,
       dominantHand: clean.dominantHand,
@@ -641,3 +686,179 @@ export function subscribeToRoom(
     },
   );
 }
+
+const LOCAL_USERNAMES_KEY = 'umsw_taken_usernames_v1';
+const LOCAL_ACCOUNT_USERNAMES_KEY = 'umsw_account_usernames_v1';
+
+export function getSavedAccountUsername(uid: string): string | null {
+  if (!uid) return null;
+  try {
+    const raw = localStorage.getItem(LOCAL_ACCOUNT_USERNAMES_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, string>;
+    const val = map[uid];
+    return typeof val === 'string' && validateUsernameFormat(val).valid ? val.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAccountUsernameLocal(uid: string, username: string): void {
+  if (!uid) return;
+  try {
+    const raw = localStorage.getItem(LOCAL_ACCOUNT_USERNAMES_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    map[uid] = username.trim();
+    localStorage.setItem(LOCAL_ACCOUNT_USERNAMES_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+export async function saveUsernameToAccountProfile(uid: string, username: string): Promise<void> {
+  const check = validateUsernameFormat(username);
+  if (!uid || !check.valid) return;
+  saveAccountUsernameLocal(uid, check.clean);
+  if (auth.currentUser?.uid !== uid) return;
+  try {
+    await updateDoc(doc(db, 'playerProfiles', uid), {
+      username: check.clean,
+      displayName: check.clean,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Keep per-account local backup intact when cloud sync fails temporarily
+  }
+  try {
+    await updateDoc(doc(db, 'leaderboard', uid), {
+      displayName: check.clean,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Leaderboard doc may not exist yet for a brand-new account; profile save will create it
+  }
+}
+
+export function normalizeUsernameKey(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function validateUsernameFormat(raw: string): { valid: boolean; error?: string; clean: string; key: string } {
+  const clean = raw.trim();
+  const key = normalizeUsernameKey(clean);
+  if (clean.length < 3) {
+    return { valid: false, error: 'Username must be at least 3 characters long.', clean, key };
+  }
+  if (clean.length > 20) {
+    return { valid: false, error: 'Username must be 20 characters or fewer.', clean, key };
+  }
+  if (!/^[a-zA-Z0-9_]+$/.test(clean)) {
+    return { valid: false, error: 'Use only letters, numbers, and underscores (_).', clean, key };
+  }
+  return { valid: true, clean, key };
+}
+
+function readLocalTakenUsernames(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(LOCAL_USERNAMES_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalTakenUsernames(map: Record<string, string>): void {
+  try {
+    localStorage.setItem(LOCAL_USERNAMES_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+export async function claimUniqueUsername(
+  rawUsername: string,
+  currentUsername: string | null,
+  ownerToken: string,
+): Promise<{ ok: true; username: string } | { ok: false; error: string }> {
+  const check = validateUsernameFormat(rawUsername);
+  if (!check.valid) return { ok: false, error: check.error || 'Invalid username.' };
+
+  const oldKey = currentUsername ? normalizeUsernameKey(currentUsername) : null;
+
+  // Check local reservation registry first (instant offline protection too)
+  const localMap = readLocalTakenUsernames();
+  if (localMap[check.key] && localMap[check.key] !== ownerToken) {
+    return {
+      ok: false,
+      error: `The username "${check.clean}" is already used. Please choose a different name.`,
+    };
+  }
+
+  const uid = auth.currentUser?.uid;
+  if (uid) {
+    const targetRef = doc(db, 'usernames', check.key);
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(targetRef);
+        if (snap.exists() && snap.data()?.ownerId !== uid) {
+          throw new Error('USERNAME_TAKEN');
+        }
+        if (oldKey && oldKey !== check.key) {
+          const oldRef = doc(db, 'usernames', oldKey);
+          const oldSnap = await tx.get(oldRef);
+          if (oldSnap.exists() && oldSnap.data()?.ownerId === uid) {
+            tx.delete(oldRef);
+          }
+        }
+        if (!snap.exists()) {
+          tx.set(targetRef, {
+            ownerId: uid,
+            username: check.clean,
+            createdAt: serverTimestamp(),
+          });
+        }
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'USERNAME_TAKEN') {
+        return {
+          ok: false,
+          error: `The username "${check.clean}" is already used. Please choose a different name.`,
+        };
+      }
+      // If unverified or offline, check read-only doc existence as fallback
+      try {
+        const snap = await getDoc(targetRef);
+        if (snap.exists() && snap.data()?.ownerId !== uid) {
+          return {
+            ok: false,
+            error: `The username "${check.clean}" is already used. Please choose a different name.`,
+          };
+        }
+      } catch {
+        // Proceed with local uniqueness check when cloud read is unavailable
+      }
+    }
+  } else {
+    // Even guests can check global Firestore availability if online (read-only lookup)
+    try {
+      const snap = await getDoc(doc(db, 'usernames', check.key));
+      if (snap.exists() && snap.data()?.ownerId !== ownerToken) {
+        return {
+          ok: false,
+          error: `The username "${check.clean}" is already used. Please choose a different name.`,
+        };
+      }
+    } catch {
+      // Offline / rule fallback uses local uniqueness check above
+    }
+  }
+
+  // Commit in local registry & release old local name if owned by same user
+  if (oldKey && oldKey !== check.key && localMap[oldKey] === ownerToken) {
+    delete localMap[oldKey];
+  }
+  localMap[check.key] = ownerToken;
+  writeLocalTakenUsernames(localMap);
+  if (uid) {
+    saveAccountUsernameLocal(uid, check.clean);
+  }
+
+  return { ok: true, username: check.clean };
+}
+

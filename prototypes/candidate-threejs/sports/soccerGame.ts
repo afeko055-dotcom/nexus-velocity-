@@ -20,7 +20,7 @@ const PEN_BOX_W = 12.2;
 const PEN_BOX_L = 9.8;
 const BALL_R = 0.22;
 const GRAVITY = -16.5;
-const HALF_DURATION_SEC = 75; // Real-time seconds per half (~2.5 min full match)
+const HALF_DURATION_SEC = 90; // Real-time seconds per 45' half (~3 min full 90' DLS-style match)
 
 type TeamId = 'home' | 'away';
 type RoleId = 'GK' | 'DEF' | 'MID' | 'FWD';
@@ -333,7 +333,8 @@ export function createSoccerGame(textures: SportsTextureSet): SportGameModule {
   let phase: MatchPhase = 'kickoff';
   let half = 1;
   let matchElapsed = 0; // seconds inside current half
-  let addedTime = 3; // seconds
+  let addedTime = 6; // seconds representing +3' added football time
+  let addedAnnounced = false;
   let homeScore = 0;
   let awayScore = 0;
   let kickoffTeam: TeamId = 'home';
@@ -436,7 +437,8 @@ export function createSoccerGame(textures: SportsTextureSet): SportGameModule {
   const reset = () => {
     half = 1;
     matchElapsed = 0;
-    addedTime = 3;
+    addedTime = 6;
+    addedAnnounced = false;
     homeScore = 0;
     awayScore = 0;
     kickoffTeam = 'home';
@@ -598,7 +600,14 @@ export function createSoccerGame(textures: SportsTextureSet): SportGameModule {
   };
 
   const formatClock = (): string => {
-    const virtualSec = (matchElapsed / customHalfDurationSec) * 45 * 60 + (half === 2 ? 45 * 60 : 0);
+    const baseMin = half === 2 ? 45 : 0;
+    if (matchElapsed > customHalfDurationSec) {
+      const regEnd = baseMin + 45;
+      const extraSec = matchElapsed - customHalfDurationSec;
+      const extraMin = Math.min(3, Math.floor((extraSec / Math.max(1, addedTime)) * 3) + 1);
+      return `${String(regEnd).padStart(2, '0')}:00 +${extraMin}'`;
+    }
+    const virtualSec = (matchElapsed / customHalfDurationSec) * 45 * 60 + baseMin * 60;
     const mins = Math.floor(virtualSec / 60);
     const secs = Math.floor(virtualSec % 60);
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
@@ -685,7 +694,7 @@ export function createSoccerGame(textures: SportsTextureSet): SportGameModule {
           primaryScore: String(homeScore),
           secondaryLabel: 'AWAY (11)',
           secondaryScore: String(awayScore),
-          metaLabel: 'FULL-TIME',
+          metaLabel: 'FT',
           metaValue: '90:00',
           statusTag: winner === 'you' ? 'Victory! Full-Time Whistle' : winner === 'opp' ? 'Defeat — Rematch Available' : 'Draw at Full-Time',
           callout: `FULL-TIME  ${homeScore} - ${awayScore}`,
@@ -710,10 +719,11 @@ export function createSoccerGame(textures: SportsTextureSet): SportGameModule {
         if (phaseTimer <= 0 || input.actionPressed) {
           half = 2;
           matchElapsed = 0;
-          addedTime = 3;
+          addedTime = 6;
+          addedAnnounced = false;
           kickoffTeam = 'away';
           resetFormation('away');
-          setCallout('2ND HALF KICK-OFF!', 'sky', 2.0);
+          setCallout('2ND HALF KICK-OFF! (45:00)', 'sky', 2.0);
         }
         return {
           sport: 'soccer',
@@ -721,7 +731,7 @@ export function createSoccerGame(textures: SportsTextureSet): SportGameModule {
           primaryScore: String(homeScore),
           secondaryLabel: 'AWAY (11)',
           secondaryScore: String(awayScore),
-          metaLabel: 'HALF-TIME',
+          metaLabel: 'HT',
           metaValue: '45:00',
           statusTag: 'Press Space to start 2nd Half',
           callout: 'HALF-TIME',
@@ -747,14 +757,19 @@ export function createSoccerGame(textures: SportsTextureSet): SportGameModule {
         }
       }
 
-      // Advance Match Clock during play
+      // Advance DLS-style 90-minute Match Clock during play
       if (phase === 'play' || phase === 'setpiece') {
         matchElapsed += clampedDt;
+        if (!addedAnnounced && matchElapsed >= customHalfDurationSec) {
+          addedAnnounced = true;
+          const addedMins = Math.max(1, Math.round((addedTime / Math.max(1, customHalfDurationSec)) * 45));
+          setCallout(`+${addedMins}' ADDED TIME`, 'gold', 2.0);
+        }
         if (matchElapsed >= customHalfDurationSec + addedTime) {
           if (half === 1) {
             phase = 'halftime';
             phaseTimer = 4.0;
-            setCallout('HALF-TIME WHISTLE!', 'gold', 3.0);
+            setCallout('HALF-TIME — 45:00', 'gold', 3.0);
             nexusAudio.playScoreChime(false);
           } else {
             phase = 'fulltime';
@@ -1191,7 +1206,7 @@ export function createSoccerGame(textures: SportsTextureSet): SportGameModule {
         primaryScore: String(homeScore),
         secondaryLabel: 'AWAY',
         secondaryScore: String(awayScore),
-        metaLabel: half === 1 ? '1ST HALF' : '2ND HALF',
+        metaLabel: half === 1 ? '1H' : '2H',
         metaValue: clockStr,
         statusTag: `${matchMode.replace(/_/g, ' ').toUpperCase()} • ${players[controlledIdx].role} • Diff: ${diff.label}${homeReds > 0 ? ` • ${homeReds} Red` : ''}`,
         callout,

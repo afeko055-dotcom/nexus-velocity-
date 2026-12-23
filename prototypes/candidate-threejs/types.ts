@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 
 export type TimeOfDayPreset = 'golden' | 'day' | 'night';
 
-export type SportId = 'tennis' | 'soccer' | 'basketball' | 'badminton' | 'volleyball' | 'golf' | 'squash';
+export type SportId = 'tennis' | 'soccer' | 'basketball' | 'badminton' | 'volleyball' | 'golf' | 'squash' | 'table_tennis';
 
 export type DifficultyLevel = 'beginner' | 'amateur' | 'professional' | 'worldClass';
 

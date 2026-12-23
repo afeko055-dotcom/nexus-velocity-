@@ -27,7 +27,20 @@ service cloud.firestore {
     }
 
     function isValidSport(s) {
-      return s in ['tennis', 'soccer', 'basketball', 'badminton', 'volleyball', 'golf'];
+      return s in ['tennis', 'soccer', 'basketball', 'badminton', 'volleyball', 'golf', 'squash', 'table_tennis'];
+    }
+
+    function isValidUsernameKey(k) {
+      return k is string && k.size() >= 3 && k.size() <= 20 && k.matches('^[a-z0-9_]+$');
+    }
+
+    function isValidUsernameClaim(data, usernameKey) {
+      return data.keys().hasAll(['ownerId', 'username', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'username', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.username is string && data.username.size() >= 3 && data.username.size() <= 20
+        && data.username.matches('^[a-zA-Z0-9_]+$')
+        && data.username.lower() == usernameKey;
     }
 
     function isValidPlayerProfile(data) {
@@ -37,11 +50,12 @@ service cloud.firestore {
           'appearance', 'equipped', 'sportStats', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'displayName', 'nationality', 'dominantHand', 'preferredSport',
+          'ownerId', 'username', 'displayName', 'nationality', 'dominantHand', 'preferredSport',
           'playingPosition', 'coins', 'xp', 'level', 'rating', 'wins', 'losses',
           'appearance', 'equipped', 'sportStats', 'savedPresets', 'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == request.auth.uid
+        && (!('username' in data) || (data.username is string && data.username.size() >= 3 && data.username.size() <= 20 && data.username.matches('^[a-zA-Z0-9_]+$')))
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32
         && data.nationality is string && data.nationality.size() >= 2 && data.nationality.size() <= 3
         && data.dominantHand in ['right', 'left']
@@ -179,7 +193,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'displayName', 'nationality', 'dominantHand', 'preferredSport', 'playingPosition',
+          'username', 'displayName', 'nationality', 'dominantHand', 'preferredSport', 'playingPosition',
           'coins', 'xp', 'level', 'rating', 'wins', 'losses',
           'appearance', 'equipped', 'sportStats', 'savedPresets', 'updatedAt'
         ]);
@@ -322,6 +336,18 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'winnerId', 'hostScore', 'guestScore', 'updatedAt']))
         );
       allow delete: if false;
+    }
+
+    // 7. Unique Username Reservations (atomic lookup by exact key, no listing/enumeration)
+    match /usernames/{usernameKey} {
+      allow get: if isValidUsernameKey(usernameKey);
+      allow list: if false;
+      allow create: if isVerified() && isValidUsernameKey(usernameKey)
+        && isValidUsernameClaim(incoming(), usernameKey)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidUsernameKey(usernameKey)
+        && existing().ownerId == request.auth.uid;
     }
   }
 }

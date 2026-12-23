@@ -12,6 +12,7 @@ import {
   Coins,
   Globe,
   HelpCircle,
+  Home,
   LayoutGrid,
   Moon,
   Pause,
@@ -35,6 +36,7 @@ import { createSoccerGame } from './sports/soccerGame';
 import { createTennisGame } from './sports/tennisGame';
 import { createVolleyballGame } from './sports/volleyballGame';
 import { createSquashGame } from './sports/squashGame';
+import { createTableTennisGame } from './sports/tableTennisGame';
 import {
   AI_OPPONENT_NAMES,
   applyEquippedItemToAppearance,
@@ -42,8 +44,12 @@ import {
   PlayerCareerData,
   StoreItem,
 } from './sportsCatalog';
+import { CoachAssistant } from './CoachAssistant';
+import { HomeScreen } from './HomeScreen';
 import { HubTab, PlatformHubModal } from './PlatformHubModal';
+import { SignInScreen } from './SignInScreen';
 import { DrawerTab, SportsHubDrawers } from './SportsHubDrawers';
+import { UsernameModal } from './UsernameModal';
 import { createSportsTextures } from './sportsTextures';
 import { createSharedStadiumEnvironment, STADIUM_PRESETS, StadiumLightingConfig } from './sportsWorld';
 import {
@@ -56,10 +62,11 @@ import {
   SportId,
   TimeOfDayPreset,
 } from './types';
-import { auth, googleProvider, testConnection } from '../../src/firebase/config';
+import { appleProvider, auth, googleProvider, testConnection } from '../../src/firebase/config';
 import {
   createMultiplayerRoom,
   createTournament,
+  getSavedAccountUsername,
   InventoryRecord,
   joinRoomByCodeOrId,
   LeaderboardRecord,
@@ -76,9 +83,11 @@ import {
   pushRoomShotEvent,
   registerForTournament,
   savePlayerProfile,
+  saveUsernameToAccountProfile,
   subscribeToRoom,
   TournamentEntryRecord,
   TournamentRecord,
+  validateUsernameFormat,
 } from '../../src/firebase/service';
 
 const SPORTS_LIST: Array<{ id: SportId; label: string; badge: string; desc: string }> = [
@@ -86,6 +95,7 @@ const SPORTS_LIST: Array<{ id: SportId; label: string; badge: string; desc: stri
   { id: 'basketball', label: 'Basketball', badge: '5v5', desc: 'Full-court 4 quarters, shot clock, fouls & overtime' },
   { id: 'tennis', label: 'Tennis', badge: 'Singles', desc: 'Official serving, Love-15-30-40, deuce, lets & tie-breaks' },
   { id: 'squash', label: 'Squash', badge: 'Enclosed', desc: 'Pro glass court, tin/out lines, boasts, drops & lets' },
+  { id: 'table_tennis', label: 'Table Tennis', badge: 'ITTF', desc: 'Own-side serve bounce, net lets, spin & 2-pt rotation' },
   { id: 'badminton', label: 'Badminton', badge: '21-pt', desc: 'Aerodynamic shuttlecock drag, clears, smashes & drops' },
   { id: 'volleyball', label: 'Volleyball', badge: '2v2', desc: '3-touch rallies, spikes, blocks, digs & rotation' },
   { id: 'golf', label: 'Golf', badge: 'Course', desc: 'Wind physics, club selection, loft & putting' },
@@ -97,7 +107,7 @@ const INITIAL_HUD: SportHudState = {
   primaryScore: '0',
   secondaryLabel: 'AWAY',
   secondaryScore: '0',
-  metaLabel: '1ST HALF',
+  metaLabel: '1H',
   metaValue: '00:00',
   statusTag: '11v11 • FWD • Diff: Professional',
   callout: '1ST HALF KICK-OFF! 11v11 MATCH',
@@ -238,7 +248,7 @@ export function ThreeCandidatePrototype() {
   const saveTimerRef = useRef<number | null>(null);
 
   const [activeSport, setActiveSport] = useState<SportId>('soccer');
-  const [timeOfDay, setTimeOfDay] = useState<TimeOfDayPreset>('golden');
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDayPreset>('day');
   const [hud, setHud] = useState<SportHudState>(INITIAL_HUD);
   const [fps, setFps] = useState(0);
   const [backend, setBackend] = useState<'GPU WebGL2' | 'Software WebGL'>('GPU WebGL2');
@@ -247,6 +257,7 @@ export function ThreeCandidatePrototype() {
   const [showHelp, setShowHelp] = useState(false);
   const [actionBtnDown, setActionBtnDown] = useState(false);
   const [contextLost, setContextLost] = useState(false);
+  const [webglError, setWebglError] = useState<string | null>(null);
   const [dismissRotatePrompt, setDismissRotatePrompt] = useState(false);
 
   // Pause -> Sports Selection -> Pre-Match Setup & Main Platform Hub flow
@@ -259,6 +270,30 @@ export function ThreeCandidatePrototype() {
 
   // Drawers & persistent player / store / tournament / multiplayer state
   const [openDrawer, setOpenDrawer] = useState<DrawerTab>(null);
+  const [showHomeScreen, setShowHomeScreen] = useState(true);
+  const [showSignInScreen, setShowSignInScreen] = useState(false);
+  const [showUsernameModal, setShowUsernameModal] = useState(false);
+  const [usernameModalRequired, setUsernameModalRequired] = useState(false);
+  const [usernameModalReason, setUsernameModalReason] = useState<string | null>(null);
+  const [coachOpen, setCoachOpen] = useState(false);
+  const [username, setUsername] = useState<string | null>(null);
+  const [deviceToken] = useState<string>(() => {
+    try {
+      const existing = localStorage.getItem('umsw_device_id_v1');
+      if (existing) return existing;
+      const created = `dev_${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem('umsw_device_id_v1', created);
+      return created;
+    } catch {
+      return 'dev_local';
+    }
+  });
+  const pendingAfterUsernameRef = useRef<(() => void) | null>(null);
+  const authSeqRef = useRef(0);
+  const handlingPopupSignInRef = useRef(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const pendingMultiplayerRef = useRef(false);
   const [busyMsg, setBusyMsg] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [profile, setProfile] = useState<PlayerCareerData>(() => {
@@ -282,7 +317,22 @@ export function ThreeCandidatePrototype() {
   const [leaderboard, setLeaderboard] = useState<LeaderboardRecord[]>([]);
   const [matchHistory, setMatchHistory] = useState<MatchResultRecord[]>([]);
   const [difficulty, setDifficulty] = useState<DifficultyLevel>('professional');
-  const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>('high');
+  const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>(() => {
+    try {
+      const saved = localStorage.getItem('umsw_graphics_q_v1') as GraphicsQuality | null;
+      if (saved === 'low' || saved === 'medium' || saved === 'high' || saved === 'ultra') return saved;
+    } catch {}
+    return 'medium'; // Free Fire-style crisp, locked high FPS by default
+  });
+  const [fpsMode, setFpsMode] = useState<'normal' | 'high' | 'max'>(() => {
+    try {
+      const saved = localStorage.getItem('umsw_fps_mode_v1');
+      if (saved === 'normal' || saved === 'high' || saved === 'max') return saved;
+    } catch {}
+    return 'high';
+  });
+  const [frameMs, setFrameMs] = useState(0);
+  const fpsModeRef = useRef<'normal' | 'high' | 'max'>(fpsMode);
   const [touchSensitivity, setTouchSensitivity] = useState(1.0);
   const [layoutPreset, setLayoutPreset] = useState<'standard' | 'compact' | 'lefty'>('standard');
 
@@ -332,28 +382,94 @@ export function ThreeCandidatePrototype() {
 
   useEffect(() => {
     setQualityFnRef.current?.(graphicsQuality);
+    try {
+      localStorage.setItem('umsw_graphics_q_v1', graphicsQuality);
+    } catch {}
   }, [graphicsQuality]);
 
   useEffect(() => {
-    pausedRef.current = pauseMenuOpen || sportPickerOpen || setupSport !== null || Boolean(openDrawer) || hubOpen;
-  }, [hubOpen, openDrawer, pauseMenuOpen, setupSport, sportPickerOpen]);
+    fpsModeRef.current = fpsMode;
+    try {
+      localStorage.setItem('umsw_fps_mode_v1', fpsMode);
+    } catch {}
+  }, [fpsMode]);
+
+  useEffect(() => {
+    pausedRef.current =
+      showHomeScreen ||
+      showSignInScreen ||
+      showUsernameModal ||
+      pauseMenuOpen ||
+      sportPickerOpen ||
+      setupSport !== null ||
+      Boolean(openDrawer) ||
+      hubOpen;
+  }, [hubOpen, openDrawer, pauseMenuOpen, setupSport, showHomeScreen, showSignInScreen, showUsernameModal, sportPickerOpen]);
 
   // Startup connection check & Auth state listener
   useEffect(() => {
+    // Clear legacy global username key so usernames stay strictly bound to each account
+    try {
+      localStorage.removeItem('umsw_username_v1');
+    } catch {}
     void testConnection();
     const unsub = onAuthStateChanged(auth, async (user) => {
+      const seq = ++authSeqRef.current;
       if (user) {
         setUserEmail(user.email || user.displayName || 'Player');
+        // Clear previous account's username immediately while loading this account's data
+        setUsername(getSavedAccountUsername(user.uid));
+        if (handlingPopupSignInRef.current) {
+          return;
+        }
         try {
           const loaded = await loadOrCreatePlayerProfile(user.uid, user.displayName || 'Pro Athlete');
-          setProfile(loaded);
+          if (seq !== authSeqRef.current) return;
+          const cloudValid =
+            typeof loaded.username === 'string' && validateUsernameFormat(loaded.username).valid
+              ? validateUsernameFormat(loaded.username).clean
+              : null;
+          const resolvedUsername = cloudValid ?? getSavedAccountUsername(user.uid);
+          if (resolvedUsername && !cloudValid) {
+            void saveUsernameToAccountProfile(user.uid, resolvedUsername);
+          }
+          setProfile(resolvedUsername ? { ...loaded, username: resolvedUsername, displayName: resolvedUsername } : loaded);
+          setUsername(resolvedUsername);
           const inv = await loadPlayerInventory(user.uid);
+          if (seq !== authSeqRef.current) return;
           setInventory(inv);
+          // If this verified account has no username yet (and popup handler isn't already prompting), pop up Username modal
+          if (!resolvedUsername && !handlingPopupSignInRef.current) {
+            setUsernameModalRequired(true);
+            setUsernameModalReason(
+              `Signed in as ${user.email || user.displayName || 'verified account'}. Choose a unique username for this account.`,
+            );
+            setShowUsernameModal(true);
+          }
         } catch {
+          if (seq !== authSeqRef.current) return;
+          const fallbackUsername = getSavedAccountUsername(user.uid);
+          setUsername(fallbackUsername);
+          if (!fallbackUsername && !handlingPopupSignInRef.current) {
+            setUsernameModalRequired(true);
+            setUsernameModalReason(
+              `Signed in as ${user.email || user.displayName || 'verified account'}. Choose a unique username for this account.`,
+            );
+            setShowUsernameModal(true);
+          }
           flashMsg('Cloud profile sync unavailable — using local save.');
         }
       } else {
         setUserEmail(null);
+        setUsername(null);
+        setProfile(createDefaultProfile());
+        setInventory([]);
+        setActiveRoom(null);
+        setOpenDrawer((prev) => (prev === 'multiplayer' ? null : prev));
+        setShowUsernameModal(false);
+        setUsernameModalRequired(false);
+        setUsernameModalReason(null);
+        pendingAfterUsernameRef.current = null;
       }
     });
     return unsub;
@@ -385,18 +501,134 @@ export function ThreeCandidatePrototype() {
     [],
   );
 
+  const promptMultiplayerSignIn = useCallback(() => {
+    pendingMultiplayerRef.current = true;
+    setOpenDrawer(null);
+    setHubOpen(false);
+    setAuthError(null);
+    setShowSignInScreen(true);
+  }, []);
+
+  const handleSignInError = useCallback(
+    (err: unknown, providerName: 'Google' | 'Apple') => {
+      const code = typeof err === 'object' && err && 'code' in err ? String((err as { code?: unknown }).code) : '';
+      let msg = `${providerName} sign-in was cancelled or blocked by popup policy. Please try again.`;
+      if (code === 'auth/operation-not-allowed') {
+        msg = `${providerName} Sign-In is not enabled yet in Firebase Console (Authentication → Sign-in method → ${providerName}). Please use Google Sign-In or enable ${providerName} first.`;
+      } else if (code === 'auth/account-exists-with-different-credential') {
+        msg = 'An account already exists with this email using a different sign-in provider.';
+      } else if (code === 'auth/popup-blocked') {
+        msg = 'Browser blocked the sign-in popup. Allow popups for this site and try again.';
+      }
+      setAuthError(msg);
+      flashMsg(msg);
+    },
+    [flashMsg],
+  );
+
+  const completeVerifiedSignIn = useCallback(
+    async (providerName: 'Google' | 'Apple', user: { uid: string; email: string | null; displayName: string | null }) => {
+      setShowSignInScreen(false);
+      setUserEmail(user.email || user.displayName || 'Player');
+      const wantsMultiplayer = pendingMultiplayerRef.current;
+      pendingMultiplayerRef.current = false;
+
+      let resolvedUsername = getSavedAccountUsername(user.uid);
+      try {
+        const loaded = await loadOrCreatePlayerProfile(user.uid, user.displayName || 'Pro Athlete');
+        const cloudValid =
+          typeof loaded.username === 'string' && validateUsernameFormat(loaded.username).valid
+            ? validateUsernameFormat(loaded.username).clean
+            : null;
+        resolvedUsername = cloudValid ?? getSavedAccountUsername(user.uid);
+        if (resolvedUsername && !cloudValid) {
+          void saveUsernameToAccountProfile(user.uid, resolvedUsername);
+        }
+        setProfile(resolvedUsername ? { ...loaded, username: resolvedUsername, displayName: resolvedUsername } : loaded);
+        const inv = await loadPlayerInventory(user.uid);
+        if (auth.currentUser?.uid === user.uid) {
+          setInventory(inv);
+        }
+      } catch {
+        // Keep per-account local backup lookup if cloud load fails
+      }
+
+      setUsername(resolvedUsername);
+      if (!resolvedUsername) {
+        if (wantsMultiplayer) {
+          pendingAfterUsernameRef.current = () => {
+            setShowHomeScreen(false);
+            setOpenDrawer('multiplayer');
+          };
+        } else {
+          pendingAfterUsernameRef.current = null;
+        }
+        setUsernameModalRequired(true);
+        setUsernameModalReason(
+          `${providerName} account verified (${user.email || user.displayName || 'Account'}). Enter a unique username to link to this account.`,
+        );
+        setShowUsernameModal(true);
+        flashMsg(`${providerName} account verified! Please choose your username.`);
+      } else {
+        setShowUsernameModal(false);
+        setUsernameModalRequired(false);
+        setUsernameModalReason(null);
+        flashMsg(`Welcome back, @${resolvedUsername}!`);
+        if (wantsMultiplayer) {
+          setShowHomeScreen(false);
+          setOpenDrawer('multiplayer');
+        }
+      }
+    },
+    [flashMsg],
+  );
+
   const handleSignIn = useCallback(async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    handlingPopupSignInRef.current = true;
     try {
-      await signInWithPopup(auth, googleProvider);
-      flashMsg('Signed in! Profile & inventory synced.');
-    } catch {
-      flashMsg('Sign-in cancelled or blocked by popup policy.');
+      const cred = await signInWithPopup(auth, googleProvider);
+      await completeVerifiedSignIn('Google', cred.user);
+    } catch (err) {
+      handleSignInError(err, 'Google');
+    } finally {
+      handlingPopupSignInRef.current = false;
+      setAuthBusy(false);
     }
-  }, [flashMsg]);
+  }, [completeVerifiedSignIn, handleSignInError]);
+
+  const handleSignInApple = useCallback(async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    handlingPopupSignInRef.current = true;
+    try {
+      const cred = await signInWithPopup(auth, appleProvider);
+      await completeVerifiedSignIn('Apple', cred.user);
+    } catch (err) {
+      handleSignInError(err, 'Apple');
+    } finally {
+      handlingPopupSignInRef.current = false;
+      setAuthBusy(false);
+    }
+  }, [completeVerifiedSignIn, handleSignInError]);
 
   const handleSignOut = useCallback(async () => {
     await signOut(auth);
+    try {
+      localStorage.removeItem('umsw_username_v1');
+    } catch {}
+    setUsername(null);
+    setUserEmail(null);
+    setProfile(createDefaultProfile());
+    setInventory([]);
     setActiveRoom(null);
+    setOpenDrawer((prev) => (prev === 'multiplayer' ? null : prev));
+    setShowUsernameModal(false);
+    setUsernameModalRequired(false);
+    setUsernameModalReason(null);
+    pendingAfterUsernameRef.current = null;
+    pendingMultiplayerRef.current = false;
     flashMsg('Signed out.');
   }, [flashMsg]);
 
@@ -470,6 +702,10 @@ export function ThreeCandidatePrototype() {
 
   const openDrawerTab = useCallback(
     (tab: DrawerTab) => {
+      if (tab === 'multiplayer' && !auth.currentUser) {
+        promptMultiplayerSignIn();
+        return;
+      }
       setOpenDrawer((prev) => {
         const next = prev === tab ? null : tab;
         if (next === 'tournaments') void handleRefreshTournaments();
@@ -477,7 +713,7 @@ export function ThreeCandidatePrototype() {
         return next;
       });
     },
-    [handleRefreshOnline, handleRefreshTournaments],
+    [handleRefreshOnline, handleRefreshTournaments, promptMultiplayerSignIn],
   );
 
   const updateJoystickVisual = useCallback((nx: number, ny: number) => {
@@ -584,36 +820,49 @@ export function ThreeCandidatePrototype() {
     const container = mountRef.current;
     if (!container) return;
 
-    const probeCanvas = document.createElement('canvas');
-    const probeGl =
-      probeCanvas.getContext('webgl2') ||
-      probeCanvas.getContext('webgl') ||
-      probeCanvas.getContext('experimental-webgl');
+    const initialW = container.clientWidth || 800;
+    const initialH = container.clientHeight || 500;
 
+    // Create WebGLRenderer once with progressive fallbacks (no leaked probe WebGL context)
+    let renderer: THREE.WebGLRenderer | null = null;
+    const rendererAttempts: THREE.WebGLRendererParameters[] = [
+      { antialias: true, powerPreference: 'default' },
+      { antialias: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: false },
+      { antialias: false, failIfMajorPerformanceCaveat: false },
+    ];
+    for (const opts of rendererAttempts) {
+      try {
+        renderer = new THREE.WebGLRenderer(opts);
+        break;
+      } catch {
+        renderer = null;
+      }
+    }
+
+    if (!renderer) {
+      setBackend('Software WebGL');
+      setWebglError('3D graphics could not start in this browser tab. Try reloading the page or enabling hardware acceleration. You can still use Home, Board Games, Sign In, and Coach AI.');
+      return;
+    }
+
+    setWebglError(null);
     let isSoftwareGl = false;
-    if (probeGl && 'getExtension' in probeGl) {
-      const gl = probeGl as WebGLRenderingContext;
+    try {
+      const gl = renderer.getContext();
       const dbg = gl.getExtension('WEBGL_debug_renderer_info');
       const unmasked = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '') : '';
       const str = unmasked || String(gl.getParameter(gl.RENDERER) ?? '');
       isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(str);
-    }
+    } catch {}
     setBackend(isSoftwareGl ? 'Software WebGL' : 'GPU WebGL2');
 
-    const initialW = container.clientWidth || 800;
-    const initialH = container.clientHeight || 500;
-
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: 'high-performance',
-    });
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(initialW, initialH);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = STADIUM_PRESETS.golden.exposure;
+    renderer.toneMappingExposure = STADIUM_PRESETS.day.exposure;
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -622,7 +871,7 @@ export function ThreeCandidatePrototype() {
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const startCfg = STADIUM_PRESETS.golden;
+    const startCfg = STADIUM_PRESETS.day;
     scene.background = new THREE.Color(startCfg.fogColor);
     scene.fog = new THREE.FogExp2(startCfg.fogColor, startCfg.fogDensity);
 
@@ -647,6 +896,7 @@ export function ThreeCandidatePrototype() {
       volleyball: createVolleyballGame(textures),
       golf: createGolfGame(textures),
       squash: createSquashGame(textures),
+      table_tennis: createTableTennisGame(textures),
     };
     gamesRef.current = games;
     (Object.keys(games) as SportId[]).forEach((id) => {
@@ -721,29 +971,33 @@ export function ThreeCandidatePrototype() {
       envRT = nextEnv;
     };
 
-    let activeQuality: GraphicsQuality = 'high';
+    let activeQuality: GraphicsQuality = graphicsQuality;
     setQualityFnRef.current = (q: GraphicsQuality) => {
       activeQuality = q;
       const dpr = window.devicePixelRatio || 1;
       const targetRatio = isSoftwareGl
-        ? 1
+        ? q === 'low'
+          ? 0.75
+          : 1
         : q === 'low'
           ? 0.75
           : q === 'medium'
             ? 1.0
             : q === 'high'
-              ? Math.min(dpr, 1.5)
-              : Math.min(dpr, 2.0);
+              ? Math.min(dpr, 1.35)
+              : Math.min(dpr, 1.75);
       renderer.setPixelRatio(targetRatio);
       renderer.shadowMap.enabled = !isSoftwareGl && q !== 'low';
+      renderer.shadowMap.type = q === 'ultra' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
       if (composer) composer.setPixelRatio(targetRatio);
       if (bloomPass) {
-        bloomPass.enabled = !isSoftwareGl && (q === 'high' || q === 'ultra');
-        bloomPass.strength = q === 'ultra' ? 0.34 : 0.22;
+        bloomPass.enabled = !isSoftwareGl && q === 'ultra';
+        bloomPass.strength = 0.28;
       }
       renderer.setSize(container.clientWidth || 800, container.clientHeight || 500);
       if (composer) composer.setSize(container.clientWidth || 800, container.clientHeight || 500);
     };
+    setQualityFnRef.current(graphicsQuality);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
@@ -830,10 +1084,18 @@ export function ThreeCandidatePrototype() {
     let timerId = 0;
 
     const afterDraw = (cb: () => void) => {
+      const mode = fpsModeRef.current;
+      if (mode === 'normal') {
+        timerId = window.setTimeout(() => {
+          if (!disposed) rafId = requestAnimationFrame(cb);
+        }, 28);
+        return;
+      }
       if (!isSoftwareGl || !canFence) {
         rafId = requestAnimationFrame(cb);
         return;
       }
+      // Fast fence sync with tight 16ms cadence instead of 80ms throttle cap
       const sync = glCtx.fenceSync(glCtx.SYNC_GPU_COMMANDS_COMPLETE, 0);
       glCtx.flush();
       const started = performance.now();
@@ -843,34 +1105,37 @@ export function ThreeCandidatePrototype() {
           return;
         }
         const status = sync ? glCtx.getSyncParameter(sync, glCtx.SYNC_STATUS) : glCtx.SIGNALED;
-        if (status === glCtx.SIGNALED || performance.now() - started > 80) {
+        if (status === glCtx.SIGNALED || performance.now() - started > 24) {
           if (sync) glCtx.deleteSync(sync);
-          timerId = window.setTimeout(cb, 80);
+          rafId = requestAnimationFrame(cb);
         } else {
-          timerId = window.setTimeout(poll, 5);
+          timerId = window.setTimeout(poll, 4);
         }
       };
-      timerId = window.setTimeout(poll, 5);
+      timerId = window.setTimeout(poll, 4);
     };
 
     let lastTime = performance.now();
     let elapsed = 0;
     let frames = 0;
     let fpsAccum = 0;
-    let currentFps = 0;
+    let currentFps = 60;
+    let currentFrameMs = 16.6;
     let hudAccum = 0;
 
     const tick = () => {
       if (disposed) return;
       const now = performance.now();
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      const rawDt = now - lastTime;
+      const dt = Math.min(0.05, Math.max(0.001, rawDt / 1000));
       lastTime = now;
       elapsed += dt;
 
       frames += 1;
       fpsAccum += dt;
-      if (fpsAccum >= 0.3) {
+      if (fpsAccum >= 0.28) {
         currentFps = Math.max(1, Math.round(frames / fpsAccum));
+        currentFrameMs = Math.round((fpsAccum / Math.max(1, frames)) * 10000) / 10;
         frames = 0;
         fpsAccum = 0;
       }
@@ -888,14 +1153,17 @@ export function ThreeCandidatePrototype() {
         inputRef.current.quinaryPressed = false;
 
         hudAccum += dt;
-        if (hudAccum >= 0.06 || nextHud.powerCharge !== null) {
+        if (hudAccum >= 0.08 || nextHud.powerCharge !== null) {
           hudAccum = 0;
           setHud(nextHud);
           setFps(currentFps);
+          setFrameMs(currentFrameMs);
         }
       }
 
-      if (composer && activeQuality !== 'low' && activeQuality !== 'medium') composer.render();
+      // Single-pass direct rendering for Smooth/Standard/High FPS (Free Fire-style speed);
+      // only Ultra runs full multi-pass post-processing bloom & color grade.
+      if (composer && activeQuality === 'ultra' && !isSoftwareGl) composer.render();
       else renderer.render(scene, camera);
 
       afterDraw(tick);
@@ -930,6 +1198,9 @@ export function ThreeCandidatePrototype() {
       envRT.dispose();
       pmrem.dispose();
       renderer.dispose();
+      try {
+        renderer.forceContextLoss();
+      } catch {}
       if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
     };
   }, [handleReset, updateJoystickVisual]);
@@ -993,11 +1264,54 @@ export function ThreeCandidatePrototype() {
     >
       <div ref={mountRef} className="absolute inset-0 w-full h-full" />
 
+      {webglError && (
+        <div
+          data-testid="webgl-fallback"
+          className="absolute inset-0 z-10 flex items-center justify-center bg-slate-950/90 p-6 text-center"
+        >
+          <div className="max-w-md space-y-3 rounded-xl border border-amber-400/50 bg-slate-900 p-5 shadow-2xl">
+            <h2 className="text-sm font-black text-amber-300">3D Graphics Unavailable</h2>
+            <p className="text-xs leading-relaxed text-slate-300">{webglError}</p>
+            <div className="flex justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="rounded-lg bg-emerald-500 px-3.5 py-1.5 text-xs font-black text-slate-950 hover:bg-emerald-400 cursor-pointer"
+              >
+                Reload Page
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowHomeScreen(true)}
+                className="rounded-lg border border-slate-600 bg-slate-800 px-3.5 py-1.5 text-xs font-bold text-slate-200 hover:bg-slate-700 cursor-pointer"
+              >
+                Back to Home
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Top-Left Minimal Spec, Pause Trigger & Player Badge */}
       <div
         data-ui-control="true"
         className="pointer-events-auto absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 rounded-md border border-slate-200/35 bg-slate-950/88 px-2 py-1 text-[11px] font-mono text-slate-200 shadow-lg"
       >
+        <button
+          type="button"
+          data-testid="home-btn"
+          onClick={() => {
+            setOpenDrawer(null);
+            setPauseMenuOpen(false);
+            setHubOpen(false);
+            setShowHomeScreen(true);
+          }}
+          className="flex items-center gap-1 rounded bg-sky-500 px-1.5 py-0.5 text-[10px] font-black text-slate-950 hover:bg-sky-400"
+          title="Return to Home Screen"
+        >
+          <Home className="h-3 w-3" />
+          <span className="hidden sm:inline">HOME</span>
+        </button>
         <button
           type="button"
           data-testid="pause-btn"
@@ -1018,9 +1332,19 @@ export function ThreeCandidatePrototype() {
           <LayoutGrid className="h-3 w-3" />
           <span className="hidden sm:inline">HUB</span>
         </button>
-        <span className="font-semibold text-amber-300 tracking-wider uppercase">{activeSport === 'soccer' ? 'Football' : activeSport}</span>
-        <span data-testid="hud-fps" className="text-emerald-300 tabular-nums">
+        <span className="font-semibold text-amber-300 tracking-wider uppercase">{activeSport === 'soccer' ? 'Football' : activeSport === 'table_tennis' ? 'Table Tennis' : activeSport}</span>
+        <span
+          data-testid="hud-fps"
+          className={`tabular-nums font-bold px-1.5 py-0.5 rounded ${
+            fps >= 50
+              ? 'bg-emerald-950/90 text-emerald-300'
+              : fps >= 30
+                ? 'bg-amber-950/90 text-amber-300'
+                : 'bg-rose-950/90 text-rose-300'
+          }`}
+        >
           {fps} FPS
+          <span className="hidden xl:inline text-[9px] font-normal opacity-80 ml-1">{frameMs.toFixed(1)}ms</span>
         </span>
         <span className="hidden md:flex items-center gap-1 text-amber-200">
           <Coins className="h-3 w-3" />
@@ -1048,9 +1372,9 @@ export function ThreeCandidatePrototype() {
           <span className="text-[9px] font-semibold tracking-wider text-slate-400">{hud.secondaryLabel}</span>
           <span className="text-sm sm:text-base font-black tabular-nums">{hud.secondaryScore}</span>
         </div>
-        <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-slate-950 text-amber-300">
-          <span className="text-[9px] text-slate-400">{hud.metaLabel}</span>
-          <span className="text-[11px] font-bold tabular-nums">{hud.metaValue}</span>
+        <div className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-950 text-amber-300">
+          <span className="rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-bold tracking-wider text-emerald-300">{hud.metaLabel}</span>
+          <span className="text-[11px] font-bold tabular-nums whitespace-nowrap">{hud.metaValue}</span>
         </div>
       </div>
 
@@ -1113,6 +1437,7 @@ export function ThreeCandidatePrototype() {
         inventory={inventory}
         userEmail={userEmail}
         onSignIn={handleSignIn}
+        onSignInApple={handleSignInApple}
         onSignOut={handleSignOut}
         onUpdateProfile={handleUpdateProfile}
         onPurchaseItem={handlePurchaseItem}
@@ -1152,6 +1477,10 @@ export function ThreeCandidatePrototype() {
         matchHistory={matchHistory}
         onRefreshOnline={handleRefreshOnline}
         onCreateRoom={async (sp, mode) => {
+          if (!auth.currentUser) {
+            promptMultiplayerSignIn();
+            return;
+          }
           try {
             const room = await createMultiplayerRoom(profile, sp, mode);
             setActiveRoom(room);
@@ -1161,6 +1490,10 @@ export function ThreeCandidatePrototype() {
           }
         }}
         onJoinRoom={async (codeOrId) => {
+          if (!auth.currentUser) {
+            promptMultiplayerSignIn();
+            return;
+          }
           try {
             const room = await joinRoomByCodeOrId(profile, codeOrId);
             setActiveRoom(room);
@@ -1171,6 +1504,10 @@ export function ThreeCandidatePrototype() {
           }
         }}
         onSendRoomPoint={async (dh, dg, label) => {
+          if (!auth.currentUser) {
+            promptMultiplayerSignIn();
+            return;
+          }
           if (!activeRoom) return;
           try {
             await pushRoomShotEvent(activeRoom, {
@@ -1188,6 +1525,8 @@ export function ThreeCandidatePrototype() {
         onChangeDifficulty={setDifficulty}
         graphicsQuality={graphicsQuality}
         onChangeGraphicsQuality={setGraphicsQuality}
+        fpsMode={fpsMode}
+        onChangeFpsMode={setFpsMode}
         touchSensitivity={touchSensitivity}
         onChangeSensitivity={setTouchSensitivity}
         layoutPreset={layoutPreset}
@@ -1251,6 +1590,17 @@ export function ThreeCandidatePrototype() {
                 className="rounded border border-amber-400/50 bg-slate-950 py-2 text-xs font-bold text-amber-300 hover:bg-slate-800"
               >
                 Main Hub / Board Games / Social
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPauseMenuOpen(false);
+                  setShowHomeScreen(true);
+                }}
+                className="flex items-center justify-center gap-1.5 rounded border border-sky-400/50 bg-sky-600 py-2 text-xs font-black text-slate-950 hover:bg-sky-500"
+              >
+                <Home className="h-3.5 w-3.5" />
+                Back to Home Screen
               </button>
             </div>
           </div>
@@ -1709,6 +2059,136 @@ export function ThreeCandidatePrototype() {
         onOpenDrawer={(drawer) => openDrawerTab(drawer)}
         onlineRoomCount={openRooms.length}
         userSignedIn={Boolean(userEmail)}
+      />
+
+      <HomeScreen
+        open={showHomeScreen}
+        username={username}
+        userEmail={userEmail}
+        coins={profile.coins}
+        onSelectSport={(sport) => {
+          const go = () => {
+            setShowHomeScreen(false);
+            setActiveSport(sport);
+            switchSportRef.current?.(sport);
+            setSelectedOpponent(AI_OPPONENT_NAMES[sport][0]);
+            setPauseMenuOpen(false);
+            setSportPickerOpen(false);
+            setSetupSport(null);
+            pausedRef.current = false;
+            flashMsg(`${sport === 'soccer' ? 'Football' : sport === 'table_tennis' ? 'Table Tennis' : sport.toUpperCase()} — LET'S PLAY!`);
+          };
+          if (!username) {
+            pendingAfterUsernameRef.current = go;
+            setUsernameModalRequired(false);
+            setUsernameModalReason(null);
+            setShowUsernameModal(true);
+          } else {
+            go();
+          }
+        }}
+        onOpenBoardGames={() => {
+          const go = () => {
+            setShowHomeScreen(false);
+            handleOpenHub('boardgames');
+          };
+          if (!username) {
+            pendingAfterUsernameRef.current = go;
+            setUsernameModalRequired(false);
+            setUsernameModalReason(null);
+            setShowUsernameModal(true);
+          } else {
+            go();
+          }
+        }}
+        onOpenMultiplayer={() => {
+          if (!auth.currentUser) {
+            promptMultiplayerSignIn();
+            return;
+          }
+          if (!username) {
+            pendingAfterUsernameRef.current = () => {
+              setShowHomeScreen(false);
+              openDrawerTab('multiplayer');
+            };
+            setUsernameModalRequired(true);
+            setUsernameModalReason('Choose a unique username to link to your account before playing online.');
+            setShowUsernameModal(true);
+            return;
+          }
+          setShowHomeScreen(false);
+          openDrawerTab('multiplayer');
+        }}
+        onOpenTournaments={() => {
+          setShowHomeScreen(false);
+          handleOpenHub('tournaments');
+        }}
+        onOpenSignIn={() => {
+          pendingMultiplayerRef.current = false;
+          setAuthError(null);
+          setShowSignInScreen(true);
+        }}
+        onSignOut={() => void handleSignOut()}
+        onEditUsername={() => {
+          pendingAfterUsernameRef.current = null;
+          setUsernameModalRequired(false);
+          setUsernameModalReason(null);
+          setShowUsernameModal(true);
+        }}
+        onOpenCoach={() => setCoachOpen(true)}
+      />
+
+      <UsernameModal
+        open={showUsernameModal}
+        currentUsername={username}
+        ownerToken={auth.currentUser?.uid || deviceToken}
+        forceRequired={usernameModalRequired}
+        requiredReason={usernameModalReason ?? undefined}
+        onClaimed={(claimed) => {
+          setUsername(claimed);
+          const signedInUid = auth.currentUser?.uid;
+          if (signedInUid) {
+            void saveUsernameToAccountProfile(signedInUid, claimed);
+            handleUpdateProfile({ ...profile, ownerId: signedInUid, username: claimed, displayName: claimed });
+          } else {
+            // Guest username stays session-only so it never leaks into signed-in accounts
+            setProfile((prev) => ({ ...prev, displayName: claimed }));
+          }
+          setShowUsernameModal(false);
+          setUsernameModalRequired(false);
+          setUsernameModalReason(null);
+          flashMsg(`Welcome, @${claimed}!`);
+          const next = pendingAfterUsernameRef.current;
+          pendingAfterUsernameRef.current = null;
+          if (next) next();
+        }}
+        onClose={() => {
+          if (usernameModalRequired && !username) return;
+          pendingAfterUsernameRef.current = null;
+          setShowUsernameModal(false);
+          setUsernameModalReason(null);
+        }}
+        onSignOut={() => void handleSignOut()}
+      />
+
+      <SignInScreen
+        open={showSignInScreen}
+        busy={authBusy}
+        error={authError}
+        onSignInGoogle={() => void handleSignIn()}
+        onSignInApple={() => void handleSignInApple()}
+        onClose={() => {
+          pendingMultiplayerRef.current = false;
+          setAuthError(null);
+          setShowSignInScreen(false);
+        }}
+      />
+
+      <CoachAssistant
+        open={coachOpen}
+        onToggle={setCoachOpen}
+        activeSport={showHomeScreen ? 'Home Screen' : activeSport}
+        username={username}
       />
     </div>
   );

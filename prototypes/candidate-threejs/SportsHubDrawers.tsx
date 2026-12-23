@@ -44,6 +44,7 @@ interface SportsHubDrawersProps {
   inventory: InventoryRecord[];
   userEmail: string | null;
   onSignIn: () => void;
+  onSignInApple?: () => void;
   onSignOut: () => void;
   onUpdateProfile: (next: PlayerCareerData) => void;
   onPurchaseItem: (item: StoreItem, color: string) => Promise<void>;
@@ -75,6 +76,8 @@ interface SportsHubDrawersProps {
   onChangeDifficulty: (d: DifficultyLevel) => void;
   graphicsQuality: GraphicsQuality;
   onChangeGraphicsQuality: (q: GraphicsQuality) => void;
+  fpsMode?: 'normal' | 'high' | 'max';
+  onChangeFpsMode?: (mode: 'normal' | 'high' | 'max') => void;
   touchSensitivity: number;
   onChangeSensitivity: (val: number) => void;
   layoutPreset: 'standard' | 'compact' | 'lefty';
@@ -523,7 +526,7 @@ export function SportsHubDrawers(props: SportsHubDrawersProps) {
 
             {/* Per-sport career summary */}
             <div className="grid grid-cols-2 gap-1.5">
-              {(['soccer', 'basketball', 'tennis', 'squash', 'badminton', 'volleyball', 'golf'] as SportId[]).map((s) => {
+              {(['soccer', 'basketball', 'tennis', 'table_tennis', 'squash', 'badminton', 'volleyball', 'golf'] as SportId[]).map((s) => {
                 const st = profile.sportStats[s] ?? { matches: 0, wins: 0, bestScore: 0, pointsScored: 0 };
                 return (
                   <div key={s} className="rounded border border-slate-800 bg-slate-900/75 px-2.5 py-1.5">
@@ -579,6 +582,7 @@ export function SportsHubDrawers(props: SportsHubDrawersProps) {
                       <option value="basketball">Basketball</option>
                       <option value="tennis">Tennis</option>
                       <option value="squash">Squash</option>
+                      <option value="table_tennis">Table Tennis</option>
                       <option value="badminton">Badminton</option>
                       <option value="volleyball">Volleyball</option>
                       <option value="golf">Golf</option>
@@ -688,16 +692,28 @@ export function SportsHubDrawers(props: SportsHubDrawersProps) {
                 <Globe className="mx-auto h-7 w-7 text-sky-300" />
                 <div className="font-semibold text-white">Real Online Multiplayer</div>
                 <p className="text-[11px] text-slate-300">
-                  Sign in with Google to create or join live rooms with real players, sync match scores, and rank on the global leaderboard. AI is never presented as an online user.
+                  Sign in with your Google or Apple account to create or join live rooms with real players, sync match scores, and rank on the global leaderboard. AI is never presented as an online user.
                 </p>
-                <button
-                  type="button"
-                  onClick={props.onSignIn}
-                  className="inline-flex items-center gap-1.5 rounded bg-sky-400 px-4 py-1.5 text-xs font-bold text-slate-950"
-                >
-                  <LogIn className="h-3.5 w-3.5" />
-                  Sign In with Google
-                </button>
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={props.onSignIn}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded bg-white px-4 py-1.5 text-xs font-bold text-slate-950"
+                  >
+                    <LogIn className="h-3.5 w-3.5" />
+                    Sign In with Google
+                  </button>
+                  {props.onSignInApple && (
+                    <button
+                      type="button"
+                      onClick={props.onSignInApple}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-slate-500 bg-black px-4 py-1.5 text-xs font-bold text-white"
+                    >
+                      <LogIn className="h-3.5 w-3.5" />
+                      Sign In with Apple
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               <>
@@ -961,9 +977,16 @@ export function SportsHubDrawers(props: SportsHubDrawersProps) {
             </div>
 
             <div className="rounded-md border border-slate-800 bg-slate-900 p-2.5 space-y-2">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-amber-300">Graphics Quality</div>
+              <div className="text-[10px] font-mono uppercase tracking-wider text-amber-300">Graphics &amp; FPS (Free Fire Style)</div>
               <div className="grid grid-cols-4 gap-1">
-                {(['low', 'medium', 'high', 'ultra'] as GraphicsQuality[]).map((q) => (
+                {(
+                  [
+                    ['low', 'Smooth'],
+                    ['medium', 'Standard'],
+                    ['high', 'Ultra'],
+                    ['ultra', 'Max'],
+                  ] as Array<[GraphicsQuality, string]>
+                ).map(([q, label]) => (
                   <button
                     key={q}
                     type="button"
@@ -974,10 +997,37 @@ export function SportsHubDrawers(props: SportsHubDrawersProps) {
                         : 'border border-slate-700 bg-slate-950 text-slate-300'
                     }`}
                   >
-                    {q}
+                    {label}
                   </button>
                 ))}
               </div>
+              {props.onChangeFpsMode && (
+                <div className="space-y-1 pt-1">
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-emerald-300">High FPS Mode</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        ['normal', 'Normal (30)'],
+                        ['high', 'High (60)'],
+                        ['max', 'Max / Uncapped'],
+                      ] as Array<['normal' | 'high' | 'max', string]>
+                    ).map(([m, label]) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => props.onChangeFpsMode?.(m)}
+                        className={`rounded py-1 text-[10px] font-bold ${
+                          (props.fpsMode ?? 'high') === m
+                            ? 'bg-emerald-400 text-slate-950'
+                            : 'border border-slate-700 bg-slate-950 text-slate-300'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="rounded-md border border-slate-800 bg-slate-900 p-2.5 space-y-2">

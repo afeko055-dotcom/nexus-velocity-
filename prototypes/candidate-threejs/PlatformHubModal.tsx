@@ -96,6 +96,7 @@ const SPORT_CARDS: { id: SportId; label: string; badge: string; desc: string }[]
   { id: 'basketball', label: 'Basketball', badge: '5v5 / 3PT / 3v3', desc: 'Full court, 3-pt contest, free throws, 1v1 & 3v3.' },
   { id: 'tennis', label: 'Tennis', badge: 'Singles / Doubles / Vet', desc: 'Serving rules, tie-breaks, mixed doubles & veterans.' },
   { id: 'squash', label: 'Squash', badge: '1v1 / 2v2', desc: 'Glass court, red tin/out lines, boasts, drops & lets.' },
+  { id: 'table_tennis', label: 'Table Tennis', badge: 'ITTF 11-pt', desc: 'Own-side serve bounce, lets, 2-pt rotation, spin & deuce.' },
   { id: 'badminton', label: 'Badminton', badge: '21-pt', desc: 'Shuttle drag physics, smashes, drops & clears.' },
   { id: 'volleyball', label: 'Volleyball', badge: '2v2', desc: '3-touch rallies, spikes, blocks, digs & rotation.' },
   { id: 'golf', label: 'Golf', badge: 'Course', desc: 'Club loft, wind compensation & precision putting.' },

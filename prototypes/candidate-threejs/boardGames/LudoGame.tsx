@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { nexusAudio } from '../audio';
 import type { DifficultyLevel } from '../types';
 
 type LudoColor = 'red' | 'blue' | 'yellow' | 'green';
@@ -212,6 +213,8 @@ export interface LudoGameProps {
 export const LudoGame: React.FC<LudoGameProps> = ({ mode, difficulty, onResult }) => {
   const [state, setState] = useState<LudoState>(() => makeInitialState());
   const [reported, setReported] = useState(false);
+  const [rolling, setRolling] = useState(false);
+  const [animDie, setAnimDie] = useState<number | null>(null);
 
   const isHumanTurn = (color: LudoColor) => (mode === 'local' ? true : color === 'red');
 
@@ -276,59 +279,73 @@ export const LudoGame: React.FC<LudoGameProps> = ({ mode, difficulty, onResult }
   };
 
   const handleRoll = () => {
-    if (state.winner || state.phase !== 'roll' || !isHumanTurn(state.turn)) return;
+    if (state.winner || rolling || state.phase !== 'roll' || !isHumanTurn(state.turn)) return;
     const dice = 1 + Math.floor(Math.random() * 6);
     const roller = state.turn;
-    const sixCount = dice === 6 ? state.consecutiveSixes + 1 : 0;
-    if (sixCount >= 3) {
-      const next: LudoState = {
-        ...state,
-        turn: nextTurn(roller),
-        dice: null,
-        lastRoll: { value: dice, color: roller, outcome: 'Three 6s — turn forfeited' },
-        phase: 'roll',
-        consecutiveSixes: 0,
-        log: [`${COLOR_STYLES[roller].label} rolled three 6s — turn forfeited.`, ...state.log].slice(0, 12),
-      };
-      setState(next);
-      if (mode === 'ai') runAiTurns(next);
-      return;
-    }
+    setRolling(true);
+    nexusAudio.playCourtBounce();
+    let ticks = 0;
+    const iv = window.setInterval(() => {
+      ticks += 1;
+      setAnimDie(1 + Math.floor(Math.random() * 6));
+      if (ticks >= 5) {
+        window.clearInterval(iv);
+        setAnimDie(null);
+        setRolling(false);
+        const sixCount = dice === 6 ? state.consecutiveSixes + 1 : 0;
+        if (sixCount >= 3) {
+          nexusAudio.playFault();
+          const next: LudoState = {
+            ...state,
+            turn: nextTurn(roller),
+            dice: null,
+            lastRoll: { value: dice, color: roller, outcome: 'Three 6s — turn forfeited' },
+            phase: 'roll',
+            consecutiveSixes: 0,
+            log: [`${COLOR_STYLES[roller].label} rolled three 6s — turn forfeited.`, ...state.log].slice(0, 12),
+          };
+          setState(next);
+          if (mode === 'ai') runAiTurns(next);
+          return;
+        }
 
-    const canMove = getMovableTokens(state, roller, dice);
-    if (canMove.length === 0) {
-      const next: LudoState = {
-        ...state,
-        turn: dice === 6 ? roller : nextTurn(roller),
-        dice: null,
-        lastRoll: {
-          value: dice,
-          color: roller,
-          outcome: state.tokens[roller].every((p) => p === -1)
-            ? 'Need a 6 to bring a token out'
-            : 'No movable token for this roll',
-        },
-        phase: 'roll',
-        consecutiveSixes: dice === 6 ? sixCount : 0,
-        log: [`${COLOR_STYLES[roller].label} rolled ${dice} — no movable tokens.`, ...state.log].slice(0, 12),
-      };
-      setState(next);
-      if (mode === 'ai' && !isHumanTurn(next.turn)) runAiTurns(next);
-      return;
-    }
+        const canMove = getMovableTokens(state, roller, dice);
+        if (canMove.length === 0) {
+          const next: LudoState = {
+            ...state,
+            turn: dice === 6 ? roller : nextTurn(roller),
+            dice: null,
+            lastRoll: {
+              value: dice,
+              color: roller,
+              outcome: state.tokens[roller].every((p) => p === -1)
+                ? 'Need a 6 to bring a token out'
+                : 'No movable token for this roll',
+            },
+            phase: 'roll',
+            consecutiveSixes: dice === 6 ? sixCount : 0,
+            log: [`${COLOR_STYLES[roller].label} rolled ${dice} — no movable tokens.`, ...state.log].slice(0, 12),
+          };
+          setState(next);
+          if (mode === 'ai' && !isHumanTurn(next.turn)) runAiTurns(next);
+          return;
+        }
 
-    setState({
-      ...state,
-      dice,
-      lastRoll: {
-        value: dice,
-        color: roller,
-        outcome: `Select a glowing token to move ${dice}`,
-      },
-      phase: 'move',
-      consecutiveSixes: sixCount,
-      log: [`${COLOR_STYLES[roller].label} rolled ${dice}. Select a glowing token.`, ...state.log].slice(0, 12),
-    });
+        if (dice === 6) nexusAudio.playScoreChime(false);
+        setState({
+          ...state,
+          dice,
+          lastRoll: {
+            value: dice,
+            color: roller,
+            outcome: `Select a glowing token to move ${dice}`,
+          },
+          phase: 'move',
+          consecutiveSixes: sixCount,
+          log: [`${COLOR_STYLES[roller].label} rolled ${dice}. Select a glowing token.`, ...state.log].slice(0, 12),
+        });
+      }
+    }, 55);
   };
 
   const handleMoveToken = (tokenIdx: number) => {
@@ -395,65 +412,78 @@ export const LudoGame: React.FC<LudoGameProps> = ({ mode, difficulty, onResult }
   }, []);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(320px,460px)_1fr] gap-4 items-start">
-      <div className="grid grid-cols-[repeat(15,minmax(0,1fr))] gap-[1px] bg-slate-800 border border-slate-700 rounded-xl overflow-hidden aspect-square w-full max-w-[460px] mx-auto select-none">
-        {Array.from({ length: 225 }).map((_, i) => {
-          const r = Math.floor(i / 15);
-          const c = i % 15;
-          const key = `${r},${c}`;
-          const tIdx = trackIndexLookup.get(key);
-          const isSafe = tIdx !== undefined && SAFE_GLOBAL_INDICES.has(tIdx);
-          const homeCol = homeCellColor.get(key);
-          const inRedBase = r < 6 && c < 6;
-          const inBlueBase = r < 6 && c > 8;
-          const inYellowBase = r > 8 && c > 8;
-          const inGreenBase = r > 8 && c < 6;
-          const isCenter = r >= 6 && r <= 8 && c >= 6 && c <= 8;
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(320px,480px)_1fr] gap-4 items-start">
+      {/* Real walnut-framed glossy Ludo tabletop board */}
+      <div className="rounded-2xl p-2.5 bg-gradient-to-br from-amber-900 via-amber-950 to-stone-950 border-2 border-amber-700/80 shadow-[0_14px_30px_rgba(0,0,0,0.65)] w-full max-w-[480px] mx-auto">
+        <div className="relative grid grid-cols-[repeat(15,minmax(0,1fr))] gap-[1px] bg-stone-500/70 border border-amber-400/30 rounded-xl overflow-hidden aspect-square select-none">
+          {Array.from({ length: 225 }).map((_, i) => {
+            const r = Math.floor(i / 15);
+            const c = i % 15;
+            const key = `${r},${c}`;
+            const tIdx = trackIndexLookup.get(key);
+            const isSafe = tIdx !== undefined && SAFE_GLOBAL_INDICES.has(tIdx);
+            const homeCol = homeCellColor.get(key);
+            const inRedBase = r < 6 && c < 6;
+            const inBlueBase = r < 6 && c > 8;
+            const inYellowBase = r > 8 && c > 8;
+            const inGreenBase = r > 8 && c < 6;
+            const isCenter = r >= 6 && r <= 8 && c >= 6 && c <= 8;
 
-          let bg = 'bg-slate-900';
-          if (inRedBase) bg = 'bg-rose-950/80';
-          else if (inBlueBase) bg = 'bg-sky-950/80';
-          else if (inYellowBase) bg = 'bg-amber-950/80';
-          else if (inGreenBase) bg = 'bg-emerald-950/80';
-          else if (isCenter) bg = 'bg-slate-950';
-          else if (homeCol) bg = COLOR_STYLES[homeCol].cell;
-          else if (tIdx === 0) bg = 'bg-rose-500/40';
-          else if (tIdx === 13) bg = 'bg-sky-500/40';
-          else if (tIdx === 26) bg = 'bg-amber-500/40';
-          else if (tIdx === 39) bg = 'bg-emerald-500/40';
-          else if (tIdx !== undefined) bg = 'bg-slate-100/90';
+            let bg = 'bg-stone-100';
+            if (inRedBase) bg = 'bg-gradient-to-br from-rose-600 to-rose-800';
+            else if (inBlueBase) bg = 'bg-gradient-to-br from-sky-600 to-sky-800';
+            else if (inYellowBase) bg = 'bg-gradient-to-br from-amber-400 to-amber-600';
+            else if (inGreenBase) bg = 'bg-gradient-to-br from-emerald-600 to-emerald-800';
+            else if (isCenter) bg = 'bg-slate-900';
+            else if (homeCol) bg = COLOR_STYLES[homeCol].cell;
+            else if (tIdx === 0) bg = 'bg-rose-400/70';
+            else if (tIdx === 13) bg = 'bg-sky-400/70';
+            else if (tIdx === 26) bg = 'bg-amber-300/80';
+            else if (tIdx === 39) bg = 'bg-emerald-400/70';
+            else if (tIdx !== undefined) bg = 'bg-[#faf6ea]';
 
-          const occupants = cellTokens.get(key) ?? [];
-          return (
-            <div key={key} className={`relative flex items-center justify-center ${bg}`}>
-              {isSafe && occupants.length === 0 && (
-                <span className="text-[9px] text-slate-600 font-bold leading-none">★</span>
-              )}
-              {r === 7 && c === 7 && occupants.length === 0 && (
-                <span className="text-[8px] font-black text-amber-300 tracking-tighter">WIN</span>
-              )}
-              {occupants.length > 0 && (
-                <div className="flex flex-wrap items-center justify-center gap-[1px]">
-                  {occupants.map(({ color, idx }) => {
-                    const canClick = state.phase === 'move' && color === state.turn && movable.includes(idx) && isHumanTurn(color);
-                    return (
-                      <button
-                        key={`${color}-${idx}`}
-                        type="button"
-                        disabled={!canClick}
-                        onClick={() => handleMoveToken(idx)}
-                        className={`w-[13px] h-[13px] sm:w-[16px] sm:h-[16px] rounded-full border-2 ${COLOR_STYLES[color].dot} ${
-                          canClick ? 'ring-2 ring-white scale-110 cursor-pointer shadow-md' : 'cursor-default'
-                        } transition-transform`}
-                        title={`${COLOR_STYLES[color].label} token ${idx + 1}`}
-                      />
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          );
-        })}
+            const occupants = cellTokens.get(key) ?? [];
+            const isPedestal =
+              (r === 2 || r === 3 || r === 11 || r === 12) &&
+              (c === 2 || c === 3 || c === 11 || c === 12);
+
+            return (
+              <div key={key} className={`relative flex items-center justify-center ${bg}`}>
+                {isPedestal && occupants.length === 0 && (
+                  <span className="w-[70%] h-[70%] rounded-full bg-white/80 shadow-inner border border-black/15" />
+                )}
+                {isSafe && occupants.length === 0 && (
+                  <span className="text-[10px] text-amber-700 font-black leading-none">★</span>
+                )}
+                {r === 7 && c === 7 && occupants.length === 0 && (
+                  <span className="text-[8px] font-black text-amber-300 tracking-tighter z-10">HOME</span>
+                )}
+                {occupants.length > 0 && (
+                  <div className="relative z-20 flex flex-wrap items-center justify-center gap-[1px]">
+                    {occupants.map(({ color, idx }) => {
+                      const canClick = state.phase === 'move' && color === state.turn && movable.includes(idx) && isHumanTurn(color);
+                      return (
+                        <button
+                          key={`${color}-${idx}`}
+                          type="button"
+                          disabled={!canClick}
+                          onClick={() => {
+                            nexusAudio.playGolfStrike(0.45);
+                            handleMoveToken(idx);
+                          }}
+                          className={`w-[14px] h-[14px] sm:w-[17px] sm:h-[17px] rounded-full border-2 ${COLOR_STYLES[color].dot} shadow-[0_3px_5px_rgba(0,0,0,0.6),inset_0_2px_2px_rgba(255,255,255,0.45)] ${
+                            canClick ? 'ring-2 ring-white scale-125 cursor-pointer shadow-lg' : 'cursor-default'
+                          } transition-transform`}
+                          title={`${COLOR_STYLES[color].label} token ${idx + 1}`}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <div className="space-y-3">
@@ -468,17 +498,19 @@ export const LudoGame: React.FC<LudoGameProps> = ({ mode, difficulty, onResult }
             <div className="flex items-center gap-2.5">
               <div
                 data-testid="ludo-die-display"
-                className={`w-14 h-14 rounded-xl flex items-center justify-center shadow-lg border-2 ${
-                  (state.dice ?? state.lastRoll?.value) === 6
+                className={`w-14 h-14 rounded-xl flex items-center justify-center shadow-[0_6px_14px_rgba(0,0,0,0.45),inset_0_2px_2px_rgba(255,255,255,0.9)] border-2 transition-transform duration-150 ${
+                  rolling ? 'rotate-12 scale-105' : ''
+                } ${
+                  (animDie ?? state.dice ?? state.lastRoll?.value) === 6
                     ? 'bg-amber-50 border-amber-400'
                     : 'bg-white border-slate-300'
                 }`}
                 title={state.lastRoll ? `${COLOR_STYLES[state.lastRoll.color].label} rolled ${state.lastRoll.value}` : 'Roll the die'}
               >
-                {(state.dice ?? state.lastRoll?.value) ? (
-                  <svg viewBox="0 0 64 64" className="w-11 h-11" aria-label={`Die showing ${state.dice ?? state.lastRoll?.value}`}>
+                {(animDie ?? state.dice ?? state.lastRoll?.value) ? (
+                  <svg viewBox="0 0 64 64" className="w-11 h-11" aria-label={`Die showing ${animDie ?? state.dice ?? state.lastRoll?.value}`}>
                     {(() => {
-                      const val = state.dice ?? state.lastRoll?.value ?? 1;
+                      const val = animDie ?? state.dice ?? state.lastRoll?.value ?? 1;
                       const pips: Record<number, [number, number][]> = {
                         1: [[32, 32]],
                         2: [[18, 18], [46, 46]],
@@ -499,10 +531,10 @@ export const LudoGame: React.FC<LudoGameProps> = ({ mode, difficulty, onResult }
               <button
                 type="button"
                 onClick={handleRoll}
-                disabled={!!state.winner || state.phase !== 'roll' || !isHumanTurn(state.turn)}
+                disabled={!!state.winner || rolling || state.phase !== 'roll' || !isHumanTurn(state.turn)}
                 className="px-4 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-black text-xs uppercase tracking-wider cursor-pointer"
               >
-                Roll Dice
+                {rolling ? 'Rolling...' : 'Roll Dice'}
               </button>
             </div>
           </div>

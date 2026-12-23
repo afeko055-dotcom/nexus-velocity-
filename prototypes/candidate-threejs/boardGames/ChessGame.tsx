@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
+import { nexusAudio } from '../audio';
 import { DifficultyLevel } from '../types';
 
 type Color = 'w' | 'b';
@@ -314,47 +315,66 @@ export function ChessGame({
   }, [moves, selected]);
 
   return (
-    <div className="flex flex-col sm:flex-row gap-3 items-start justify-center">
-      <div className="grid grid-cols-8 border-2 border-amber-500/60 rounded overflow-hidden shadow-xl select-none">
-        {board.map((row, r) =>
-          row.map((cell, c) => {
-            const isLight = (r + c) % 2 === 0;
-            const isSel = selected?.[0] === r && selected?.[1] === c;
-            const targetMove = legalTargets.get(`${r},${c}`);
-            return (
-              <button
-                key={`${r}-${c}`}
-                type="button"
-                onClick={() => {
-                  if (gameOver || (vsAi && turn === 'b')) return;
-                  if (targetMove) {
-                    executeMove(targetMove, board, turn, rights);
-                  } else if (cell && cell.c === turn) {
-                    setSelected([r, c]);
-                  } else {
-                    setSelected(null);
-                  }
-                }}
-                className={`relative h-9 w-9 sm:h-11 sm:w-11 flex items-center justify-center text-2xl sm:text-3xl leading-none ${
-                  isSel
-                    ? 'bg-amber-400 text-slate-950'
-                    : isLight
-                      ? 'bg-amber-100 text-slate-900'
-                      : 'bg-emerald-800 text-slate-900'
-                }`}
-              >
-                {targetMove && (
-                  <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <span className={`rounded-full ${cell ? 'h-8 w-8 border-4 border-sky-400' : 'h-3 w-3 bg-sky-400/80'}`} />
+    <div className="flex flex-col sm:flex-row gap-4 items-start justify-center">
+      <div className="rounded-2xl p-2.5 bg-gradient-to-br from-amber-900 via-stone-900 to-stone-950 border-2 border-amber-700/80 shadow-[0_14px_30px_rgba(0,0,0,0.65)] select-none">
+        <div className="grid grid-cols-8 rounded-lg overflow-hidden border border-amber-500/40 shadow-inner">
+          {board.map((row, r) =>
+            row.map((cell, c) => {
+              const isLight = (r + c) % 2 === 0;
+              const isSel = selected?.[0] === r && selected?.[1] === c;
+              const targetMove = legalTargets.get(`${r},${c}`);
+              return (
+                <button
+                  key={`${r}-${c}`}
+                  type="button"
+                  onClick={() => {
+                    if (gameOver || (vsAi && turn === 'b')) return;
+                    if (targetMove) {
+                      nexusAudio.playGolfStrike(cell ? 0.8 : 0.4);
+                      executeMove(targetMove, board, turn, rights);
+                    } else if (cell && cell.c === turn) {
+                      setSelected([r, c]);
+                    } else {
+                      setSelected(null);
+                    }
+                  }}
+                  className={`relative h-10 w-10 sm:h-12 sm:w-12 flex items-center justify-center text-2xl sm:text-3xl leading-none transition-colors ${
+                    isSel
+                      ? 'bg-amber-400 text-slate-950'
+                      : isLight
+                        ? 'bg-[#f4ebd0] text-slate-900 hover:bg-[#efe0b9]'
+                        : 'bg-[#3f6b53] text-slate-900 hover:bg-[#355c47]'
+                  }`}
+                >
+                  {c === 0 && (
+                    <span className={`absolute top-0.5 left-1 text-[8px] font-bold ${isLight ? 'text-stone-600' : 'text-emerald-100/80'}`}>
+                      {8 - r}
+                    </span>
+                  )}
+                  {r === 7 && (
+                    <span className={`absolute bottom-0.5 right-1 text-[8px] font-bold ${isLight ? 'text-stone-600' : 'text-emerald-100/80'}`}>
+                      {'abcdefgh'[c]}
+                    </span>
+                  )}
+                  {targetMove && (
+                    <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <span className={`rounded-full ${cell ? 'h-9 w-9 border-4 border-sky-400' : 'h-3.5 w-3.5 bg-sky-400/80 shadow'}`} />
+                    </span>
+                  )}
+                  <span
+                    className={`transition-transform ${
+                      cell?.c === 'w'
+                        ? 'text-[#ffffff] drop-shadow-[0_2px_2px_rgba(0,0,0,0.85)]'
+                        : 'text-[#0f172a] drop-shadow-[0_1px_1px_rgba(255,255,255,0.28)]'
+                    }`}
+                  >
+                    {cell ? GLYPH[cell.c + cell.t] : ''}
                   </span>
-                )}
-                <span className={cell?.c === 'w' ? 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]' : 'text-slate-950'}>
-                  {cell ? GLYPH[cell.c + cell.t] : ''}
-                </span>
-              </button>
-            );
-          }),
-        )}
+                </button>
+              );
+            }),
+          )}
+        </div>
       </div>
 
       <div className="w-full sm:w-52 space-y-2 text-xs">

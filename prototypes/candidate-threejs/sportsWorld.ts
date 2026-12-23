@@ -24,61 +24,61 @@ export interface StadiumLightingConfig {
 
 export const STADIUM_PRESETS: Record<TimeOfDayPreset, StadiumLightingConfig> = {
   golden: {
-    fogColor: 0xe6bb94,
-    fogDensity: 0.0032,
-    exposure: 1.05,
-    bloomStrength: 0.22,
+    fogColor: 0xffd7ad,
+    fogDensity: 0.0018,
+    exposure: 1.12,
+    bloomStrength: 0.18,
     bloomThreshold: 0.94,
-    sunDir: new THREE.Vector3(-0.62, 0.26, -0.74).normalize(),
-    topColor: 0x1d5494,
-    midColor: 0x729ac2,
-    horizonColor: 0xf4b67d,
-    sunGlowColor: 0xffe49e,
-    sunIntensity: 3.1,
-    sunColor: 0xffd6a8,
-    hemiSky: 0x9cd0ff,
-    hemiGround: 0x7d6c56,
-    hemiIntensity: 1.25,
-    floodlightIntensity: 1.0,
+    sunDir: new THREE.Vector3(-0.62, 0.34, -0.71).normalize(),
+    topColor: 0x2578db,
+    midColor: 0x7ec0ff,
+    horizonColor: 0xffc685,
+    sunGlowColor: 0xffe9a8,
+    sunIntensity: 3.25,
+    sunColor: 0xffdfa8,
+    hemiSky: 0xbde2ff,
+    hemiGround: 0x80ba64,
+    hemiIntensity: 1.52,
+    floodlightIntensity: 0.65,
     starAlpha: 0.0,
   },
   day: {
-    fogColor: 0xc8e1f5,
-    fogDensity: 0.0024,
-    exposure: 1.0,
-    bloomStrength: 0.14,
+    fogColor: 0xdff5ff,
+    fogDensity: 0.0014,
+    exposure: 1.12,
+    bloomStrength: 0.12,
     bloomThreshold: 0.98,
-    sunDir: new THREE.Vector3(0.45, 0.72, 0.52).normalize(),
-    topColor: 0x1d6cc7,
-    midColor: 0x67b0ed,
-    horizonColor: 0xdcedfa,
-    sunGlowColor: 0xfff8dc,
-    sunIntensity: 3.3,
-    sunColor: 0xfff7e6,
-    hemiSky: 0xc2e2ff,
-    hemiGround: 0x7c8276,
-    hemiIntensity: 1.4,
-    floodlightIntensity: 0.15,
+    sunDir: new THREE.Vector3(0.45, 0.78, 0.44).normalize(),
+    topColor: 0x1b8fff,
+    midColor: 0x6ec9ff,
+    horizonColor: 0xdff5ff,
+    sunGlowColor: 0xfffbe0,
+    sunIntensity: 3.45,
+    sunColor: 0xfffbeb,
+    hemiSky: 0xd4eeff,
+    hemiGround: 0x86c166,
+    hemiIntensity: 1.72,
+    floodlightIntensity: 0.08,
     starAlpha: 0.0,
   },
   night: {
-    fogColor: 0x0e1c33,
-    fogDensity: 0.0048,
-    exposure: 1.18,
-    bloomStrength: 0.36,
-    bloomThreshold: 0.85,
-    sunDir: new THREE.Vector3(-0.4, 0.35, -0.84).normalize(),
-    topColor: 0x071022,
-    midColor: 0x132746,
-    horizonColor: 0x2c4061,
-    sunGlowColor: 0xa6c1de,
-    sunIntensity: 1.35,
-    sunColor: 0xe6f0ff,
-    hemiSky: 0x5c7ca8,
-    hemiGround: 0x262930,
-    hemiIntensity: 0.92,
-    floodlightIntensity: 3.2,
-    starAlpha: 0.92,
+    fogColor: 0x112548,
+    fogDensity: 0.0032,
+    exposure: 1.24,
+    bloomStrength: 0.32,
+    bloomThreshold: 0.86,
+    sunDir: new THREE.Vector3(-0.4, 0.4, -0.82).normalize(),
+    topColor: 0x0a1a38,
+    midColor: 0x1a3560,
+    horizonColor: 0x355382,
+    sunGlowColor: 0xbad6f5,
+    sunIntensity: 1.45,
+    sunColor: 0xeaf2ff,
+    hemiSky: 0x6f98cf,
+    hemiGround: 0x334155,
+    hemiIntensity: 1.1,
+    floodlightIntensity: 3.4,
+    starAlpha: 0.95,
   },
 };
 
@@ -97,7 +97,7 @@ export function createSharedStadiumEnvironment(
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
 
-  const cfg = STADIUM_PRESETS.golden;
+  const cfg = STADIUM_PRESETS.day;
 
   // Sky Dome
   const skyGeo = new THREE.SphereGeometry(240, 32, 20);
@@ -181,8 +181,8 @@ export function createSharedStadiumEnvironment(
   // Extended coastal lawn ground so the stadium sits naturally in a resort park
   const parkGeo = new THREE.CircleGeometry(140, 48);
   const parkMat = new THREE.MeshStandardMaterial({
-    color: 0x4c7c41,
-    roughness: 0.94,
+    color: 0x4fb848,
+    roughness: 0.72,
     metalness: 0.02,
   });
   const park = new THREE.Mesh(parkGeo, parkMat);
@@ -204,7 +204,7 @@ export function createSharedStadiumEnvironment(
     keyLight.shadow.mapSize.set(2048, 2048);
     keyLight.shadow.camera.near = 4;
     keyLight.shadow.camera.far = 140;
-    const d = 32;
+    const d = 40;
     keyLight.shadow.camera.left = -d;
     keyLight.shadow.camera.right = d;
     keyLight.shadow.camera.top = d;
@@ -244,7 +244,7 @@ export function createSharedStadiumEnvironment(
     const angle = (i / palmRingCount) * Math.PI * 2 + 0.2;
     // Keep camera sightline on south side (+Z) clear!
     if (Math.sin(angle) > 0.68 && Math.abs(Math.cos(angle)) < 0.55) continue;
-    const rad = 26 + (i % 2) * 5.5;
+    const rad = 46 + (i % 2) * 6;
     const px = Math.cos(angle) * rad;
     const pz = Math.sin(angle) * rad;
     const h = 8.4 + (i % 3) * 1.5;
@@ -293,10 +293,10 @@ export function createSharedStadiumEnvironment(
   materials.push(poleMat, bulbMat);
 
   for (const [tx, tz] of [
-    [-19, -20],
-    [19, -20],
-    [-19, 20],
-    [19, 20],
+    [-28, -36],
+    [28, -36],
+    [-28, 36],
+    [28, 36],
   ]) {
     const tower = new THREE.Group();
     tower.position.set(tx, 0, tz);
@@ -310,8 +310,8 @@ export function createSharedStadiumEnvironment(
     group.add(tower);
   }
 
-  // Distant coastal hills silhouette ring
-  const hillMat = new THREE.MeshStandardMaterial({ color: 0x5d7a47, roughness: 0.95 });
+  // Distant playful Roblox hills silhouette ring
+  const hillMat = new THREE.MeshStandardMaterial({ color: 0x4caf50, roughness: 0.76 });
   const hillGeo = new THREE.ConeGeometry(42, 26, 7);
   geometries.push(hillGeo);
   materials.push(hillMat);
@@ -326,17 +326,17 @@ export function createSharedStadiumEnvironment(
   }
 
   // Reusable Instanced Crowd Bleachers on North, West & East flanks (keeps camera side open!)
-  const standMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.75, metalness: 0.1 });
-  const bannerMat = new THREE.MeshStandardMaterial({ map: textures.sponsorBannerMap, roughness: 0.5 });
+  const standMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.42, metalness: 0.06 });
+  const bannerMat = new THREE.MeshStandardMaterial({ map: textures.sponsorBannerMap, roughness: 0.36 });
   materials.push(standMat, bannerMat);
 
   const standConfigs: Array<[number, number, number, number]> = [
-    [0, -24, 0, 26], // North grandstand
-    [-22, 0, Math.PI / 2, 24], // West grandstand
-    [22, 0, -Math.PI / 2, 24], // East grandstand
+    [0, -37.5, 0, 52], // North grandstand behind away goal
+    [-27.5, 0, Math.PI / 2, 66], // West grandstand outside touchline
+    [27.5, 0, -Math.PI / 2, 66], // East grandstand outside touchline
   ];
-  const crowdGeo = new THREE.BoxGeometry(0.45, 0.65, 0.35);
-  const crowdMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
+  const crowdGeo = new THREE.BoxGeometry(0.52, 0.68, 0.34);
+  const crowdMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.38, metalness: 0.04 });
   const crowdInstances: Array<{ x: number; y: number; z: number; phase: number }> = [];
   const stepGeo = new THREE.BoxGeometry(1, 0.7, 1.4);
   geometries.push(crowdGeo, stepGeo);
@@ -355,10 +355,11 @@ export function createSharedStadiumEnvironment(
       stand.add(step);
 
       // Spectator positions in local coords -> convert to world for InstancedMesh
-      const count = Math.floor(width * 0.85);
+      const spacing = 1.65;
+      const count = Math.floor((width - 2.0) / spacing);
       for (let c = 0; c < count; c += 1) {
         if ((c * 7 + row * 3) % 5 === 0) continue; // natural seat gaps
-        const lx = -width / 2 + 1.0 + c * 1.12;
+        const lx = -width / 2 + 1.2 + c * spacing;
         const ly = 1.2 + row * 0.72;
         const lz = -row * 1.35;
         const worldPos = new THREE.Vector3(lx, ly, lz).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY);

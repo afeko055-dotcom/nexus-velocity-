@@ -64,6 +64,14 @@ export const SPORT_MODES: Record<SportId, SportModeDef[]> = {
     { id: 'stroke_play', label: 'Stroke Play', badge: 'Par 3/4', desc: 'Club loft, wind physics & putting green precision.' },
     { id: 'training', label: 'Driving Range', badge: 'Drill', desc: 'Practice power swing & wind compensation.' },
   ],
+  table_tennis: [
+    { id: 'singles', label: 'Singles (ITTF)', badge: '11-pt Bo5', desc: 'Official rules: own-side serve bounce, lets, 2-pt rotation & deuce.' },
+    { id: 'doubles', label: 'Doubles', badge: '2v2', desc: 'Fast rally format with alternating partner returns.' },
+    { id: 'exhibition', label: 'Exhibition', badge: 'Friendly', desc: 'Quick friendly ping-pong match against AI.' },
+    { id: 'tournament', label: 'Tournament Match', badge: 'Cup', desc: 'Bracket match awarding coins, XP & trophy progress.' },
+    { id: 'custom', label: 'Custom Match', badge: 'Rules', desc: 'Configure custom point target, opponent & difficulty.' },
+    { id: 'training', label: 'Training Table', badge: 'Drill', desc: 'Practice topspin drives, chops, smashes & short serves.' },
+  ],
 };
 
 export const VETERANS_DIVISIONS = ['35+ Open', '45+ Masters', '55+ Classic', '65+ Legends'] as const;
