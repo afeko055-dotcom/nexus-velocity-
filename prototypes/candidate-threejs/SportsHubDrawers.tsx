@@ -23,7 +23,7 @@ import {
   STORE_CATALOG,
   StoreItem,
 } from './sportsCatalog';
-import { DifficultyLevel, SportId } from './types';
+import { DifficultyLevel, GraphicsQuality, SportId } from './types';
 import {
   InventoryRecord,
   LeaderboardRecord,
@@ -73,6 +73,8 @@ interface SportsHubDrawersProps {
   onLeaveRoom: () => void;
   difficulty: DifficultyLevel;
   onChangeDifficulty: (d: DifficultyLevel) => void;
+  graphicsQuality: GraphicsQuality;
+  onChangeGraphicsQuality: (q: GraphicsQuality) => void;
   touchSensitivity: number;
   onChangeSensitivity: (val: number) => void;
   layoutPreset: 'standard' | 'compact' | 'lefty';
@@ -521,7 +523,7 @@ export function SportsHubDrawers(props: SportsHubDrawersProps) {
 
             {/* Per-sport career summary */}
             <div className="grid grid-cols-2 gap-1.5">
-              {(['tennis', 'soccer', 'basketball', 'badminton', 'volleyball', 'golf'] as SportId[]).map((s) => {
+              {(['soccer', 'basketball', 'tennis', 'squash', 'badminton', 'volleyball', 'golf'] as SportId[]).map((s) => {
                 const st = profile.sportStats[s] ?? { matches: 0, wins: 0, bestScore: 0, pointsScored: 0 };
                 return (
                   <div key={s} className="rounded border border-slate-800 bg-slate-900/75 px-2.5 py-1.5">
@@ -573,9 +575,10 @@ export function SportsHubDrawers(props: SportsHubDrawersProps) {
                       onChange={(e) => setTourneySport(e.target.value as SportId)}
                       className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
                     >
-                      <option value="tennis">Tennis</option>
                       <option value="soccer">Football</option>
                       <option value="basketball">Basketball</option>
+                      <option value="tennis">Tennis</option>
+                      <option value="squash">Squash</option>
                       <option value="badminton">Badminton</option>
                       <option value="volleyball">Volleyball</option>
                       <option value="golf">Golf</option>
@@ -932,8 +935,15 @@ export function SportsHubDrawers(props: SportsHubDrawersProps) {
 
             <div className="rounded-md border border-slate-800 bg-slate-900 p-2.5 space-y-2">
               <div className="text-[10px] font-mono uppercase tracking-wider text-sky-300">AI Difficulty</div>
-              <div className="grid grid-cols-3 gap-1">
-                {(['rookie', 'pro', 'champion'] as DifficultyLevel[]).map((d) => (
+              <div className="grid grid-cols-2 gap-1">
+                {(
+                  [
+                    ['beginner', 'Beginner'],
+                    ['amateur', 'Amateur'],
+                    ['professional', 'Professional'],
+                    ['worldClass', 'World Class'],
+                  ] as Array<[DifficultyLevel, string]>
+                ).map(([d, label]) => (
                   <button
                     key={d}
                     type="button"
@@ -944,7 +954,27 @@ export function SportsHubDrawers(props: SportsHubDrawersProps) {
                         : 'border border-slate-700 bg-slate-950 text-slate-300'
                     }`}
                   >
-                    {d}
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-md border border-slate-800 bg-slate-900 p-2.5 space-y-2">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-amber-300">Graphics Quality</div>
+              <div className="grid grid-cols-4 gap-1">
+                {(['low', 'medium', 'high', 'ultra'] as GraphicsQuality[]).map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => props.onChangeGraphicsQuality(q)}
+                    className={`rounded py-1 text-[10px] font-bold uppercase ${
+                      props.graphicsQuality === q
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'border border-slate-700 bg-slate-950 text-slate-300'
+                    }`}
+                  >
+                    {q}
                   </button>
                 ))}
               </div>

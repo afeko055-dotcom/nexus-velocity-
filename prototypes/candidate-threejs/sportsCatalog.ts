@@ -1,6 +1,6 @@
-import { SportId } from './types';
+import { DifficultyLevel, SportId } from './types';
 
-export type DifficultyLevel = 'rookie' | 'pro' | 'champion';
+export type { DifficultyLevel };
 
 export type HairstyleId = 'short' | 'fade' | 'curly' | 'ponytail' | 'buzz' | 'long';
 
@@ -111,6 +111,7 @@ export function createEmptySportStats(): Record<SportId, SportStatEntry> {
     badminton: { matches: 0, wins: 0, bestScore: 0, pointsScored: 0 },
     volleyball: { matches: 0, wins: 0, bestScore: 0, pointsScored: 0 },
     golf: { matches: 0, wins: 0, bestScore: 0, pointsScored: 0 },
+    squash: { matches: 0, wins: 0, bestScore: 0, pointsScored: 0 },
   };
 }
 
@@ -376,6 +377,7 @@ export const AI_OPPONENT_NAMES: Record<SportId, string[]> = {
   badminton: ['Wei Lin', 'Ananya Rao', 'Min-jun Park', 'Chloe Tan', 'Hafiz Noor'],
   volleyball: ['Sofia Conti', 'Bram Visser', 'Kaito Sato', 'Maya Alvarez', 'Lukas Weber'],
   golf: ['Arthur Reid', 'Hannah Scott', 'Jonas Holm', 'Priya Patel', 'Owen Grant'],
+  squash: ['Zack Vance', 'Oliver King', 'Viktor Rask', 'Tariq Al-Mansoor', 'Liam Vance'],
 };
 
 export function getSportLabel(id: SportId): string {
@@ -392,6 +394,8 @@ export function getSportLabel(id: SportId): string {
       return 'Volleyball';
     case 'golf':
       return 'Golf';
+    case 'squash':
+      return 'Squash';
   }
 }
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { nexusAudio } from '../audio';
 import { SportsTextureSet } from '../sportsTextures';
-import { DifficultyLevel, InputState, SportButtonDef, SportGameModule, SportHudState } from '../types';
+import { DifficultyLevel, getDifficultyProfile, InputState, SportButtonDef, SportGameModule, SportHudState } from '../types';
 import { ArticulatedAthlete, createRealisticAthlete } from './athleteModel';
 
 const COURT_HALF_W = 5.48;
@@ -230,7 +230,9 @@ export function createTennisGame(textures: SportsTextureSet): SportGameModule {
   let serveChargeDir = 1;
   let servingChargeActive = false;
 
-  let difficulty: DifficultyLevel = 'pro';
+  let difficulty: DifficultyLevel = 'professional';
+  let matchMode = 'singles';
+  let divisionLabel = '';
   let tieBreakMode = false;
   let clippedNetCord = false;
   let playerPts = 0;
@@ -554,6 +556,14 @@ export function createTennisGame(textures: SportsTextureSet): SportGameModule {
     setDifficulty(d: DifficultyLevel) {
       difficulty = d;
     },
+    setMatchMode(modeId: string, config?: { targetScore?: number; durationSec?: number; division?: string }) {
+      matchMode = modeId;
+      divisionLabel = config?.division || '';
+      reset();
+      callout = divisionLabel ? `VETERANS ${divisionLabel.toUpperCase()} — SERVE` : `${modeId.replace(/_/g, ' ').toUpperCase()} — 1ST SERVE`;
+      calloutTone = 'gold';
+      calloutTimer = 2.4;
+    },
     setPlayerStyle(style) {
       player.athlete.applyLiveAppearance(style);
     },
@@ -769,8 +779,9 @@ export function createTennisGame(textures: SportsTextureSet): SportGameModule {
             }
           }
 
-          // AI opponent returns scaled by difficulty
-          const aiSpeed = difficulty === 'champion' ? 7.4 : difficulty === 'rookie' ? 4.4 : 6.0;
+          // AI opponent returns scaled by 4-tier difficulty profile
+          const diff = getDifficultyProfile(difficulty);
+          const aiSpeed = 7.4 * diff.speedMult;
           const aiTargetX = lastHitter === 'player' ? ballPos.x : 0;
           const aiDx = aiTargetX - ai.x;
           if (Math.abs(aiDx) > 0.12) {
@@ -782,8 +793,7 @@ export function createTennisGame(textures: SportsTextureSet): SportGameModule {
           if (lastHitter === 'player' && ballPos.z < -1.8) {
             const distToAi = Math.hypot(ballPos.x - ai.x, ballPos.z - ai.z);
             if (distToAi < 1.6 && ballPos.y < 2.3 && ballVel.z < 0) {
-              const baseErr = difficulty === 'rookie' ? 0.26 : difficulty === 'champion' ? 0.04 : 0.1;
-              const errorChance = Math.min(0.38, baseErr + rallyCount * 0.02);
+              const errorChance = Math.min(0.42, diff.errorRate + rallyCount * 0.018);
               if (Math.random() < errorChance) {
                 launchShot(false, (Math.random() > 0.5 ? 1 : -1) * 5.2, 'forehand');
               } else {
@@ -832,7 +842,7 @@ export function createTennisGame(textures: SportsTextureSet): SportGameModule {
         secondaryScore: formatScore(aiPts, playerPts),
         metaLabel: tieBreakMode ? 'TIE-BREAK' : server === 'player' ? `SERVE ${serveAttempt}` : 'RETURN',
         metaValue: `${deuce ? 'DEUCE' : 'AD'} • R${rallyCount}`,
-        statusTag: phase === 'serve_player' ? 'Stay behind baseline in blue lane' : phase === 'serve_ai' ? 'Stay in green receive box' : tieBreakMode ? 'First to 7 (win by 2)' : null,
+        statusTag: `${matchMode.replace(/_/g, ' ').toUpperCase()}${divisionLabel ? ` (${divisionLabel})` : ''} • ${phase === 'serve_player' ? 'Stay behind baseline in blue lane' : phase === 'serve_ai' ? 'Stay in green receive box' : tieBreakMode ? 'First to 7 (win by 2)' : 'Rally Live'}`,
         callout,
         calloutTone,
         actionLabel: phase === 'serve_player' ? 'SERVE' : 'FOREHAND',

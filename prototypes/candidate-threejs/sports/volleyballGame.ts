@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { nexusAudio } from '../audio';
 import { SportsTextureSet } from '../sportsTextures';
-import { DifficultyLevel, InputState, SportButtonDef, SportGameModule, SportHudState } from '../types';
+import { DifficultyLevel, getDifficultyProfile, InputState, SportButtonDef, SportGameModule, SportHudState } from '../types';
 import { ArticulatedAthlete, createRealisticAthlete } from './athleteModel';
 
 const COURT_HALF_W = 4.5;
@@ -120,7 +120,7 @@ export function createVolleyballGame(textures: SportsTextureSet): SportGameModul
   geometries.push(courtGeo, postGeo, netGeo, tapeGeo, antGeo, ballGeo, shadowGeo);
   materials.push(courtMat, postMat, netMat, tapeMat, antMat, ballMat, shadowMat);
 
-  let difficulty: DifficultyLevel = 'pro';
+  let difficulty: DifficultyLevel = 'professional';
   let px = 1.6;
   let pz = 6.2;
   let py = 0;
@@ -384,7 +384,7 @@ export function createVolleyballGame(textures: SportsTextureSet): SportGameModul
 
           // AI teammates & opponents position naturally
           tx = THREE.MathUtils.damp(tx, -px * 0.6, 3.2, clampedDt);
-          const aiSpeed = difficulty === 'champion' ? 5.6 : difficulty === 'rookie' ? 3.2 : 4.5;
+          const aiSpeed = 5.7 * getDifficultyProfile(difficulty).speedMult;
           if (lastSide === 'player' && bPos.z < 0) {
             const dx = bPos.x - ox;
             ox += Math.sign(dx) * Math.min(Math.abs(dx), aiSpeed * clampedDt);

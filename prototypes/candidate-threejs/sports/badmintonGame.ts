@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { nexusAudio } from '../audio';
 import { SportsTextureSet } from '../sportsTextures';
-import { DifficultyLevel, InputState, SportButtonDef, SportGameModule, SportHudState } from '../types';
+import { DifficultyLevel, getDifficultyProfile, InputState, SportButtonDef, SportGameModule, SportHudState } from '../types';
 import { ArticulatedAthlete, createRealisticAthlete } from './athleteModel';
 
 const COURT_HALF_W = 3.05;
@@ -127,7 +127,7 @@ export function createBadmintonGame(textures: SportsTextureSet): SportGameModule
   geometries.push(courtGeo, postGeo, netGeo, tapeGeo, zoneGeo, corkGeo, skirtGeo, shadowGeo);
   materials.push(courtMat, postMat, netMat, tapeMat, zoneMat, corkMat, skirtMat, shadowMat);
 
-  let difficulty: DifficultyLevel = 'pro';
+  let difficulty: DifficultyLevel = 'professional';
   let px = 1.2;
   let pz = 4.2;
   let ax = -1.2;
@@ -363,7 +363,8 @@ export function createBadmintonGame(textures: SportsTextureSet): SportGameModule
           }
 
           // AI movement & shot choice
-          const aiSpeed = difficulty === 'champion' ? 5.9 : difficulty === 'rookie' ? 3.5 : 4.7;
+          const diff = getDifficultyProfile(difficulty);
+          const aiSpeed = 6.0 * diff.speedMult;
           const targetAiX = lastHitter === 'player' ? sPos.x : 0;
           const dx = targetAiX - ax;
           if (Math.abs(dx) > 0.1) ax += Math.sign(dx) * Math.min(Math.abs(dx), aiSpeed * clampedDt);
@@ -372,7 +373,7 @@ export function createBadmintonGame(textures: SportsTextureSet): SportGameModule
           if (lastHitter === 'player' && sPos.z < -0.5) {
             const distA = Math.hypot(sPos.x - ax, sPos.z - az);
             if (distA < 1.55 && sPos.y < 3.1 && sVel.z < 0) {
-              const errChance = difficulty === 'rookie' ? 0.3 : difficulty === 'champion' ? 0.08 : 0.18;
+              const errChance = diff.errorRate;
               const aimX = Math.random() < errChance ? (Math.random() > 0.5 ? 3.3 : -3.3) : (Math.random() - 0.5) * 4.4;
               launchShuttle(false, aimX, Math.random() < 0.35 ? 'drop' : 'clear');
             }

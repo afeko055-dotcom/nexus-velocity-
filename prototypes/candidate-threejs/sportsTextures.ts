@@ -7,7 +7,10 @@ export interface SportsTextureSet {
   basketballCourtMap: THREE.CanvasTexture;
   basketballLeatherMap: THREE.CanvasTexture;
   soccerPitchMap: THREE.CanvasTexture;
+  soccerFullPitchMap: THREE.CanvasTexture;
   soccerBallMap: THREE.CanvasTexture;
+  basketballFullCourtMap: THREE.CanvasTexture;
+  squashFloorMap: THREE.CanvasTexture;
   golfFairwayMap: THREE.CanvasTexture;
   golfGreenMap: THREE.CanvasTexture;
   badmintonCourtMap: THREE.CanvasTexture;
@@ -494,14 +497,200 @@ export function createSportsTextures(maxAnisotropy: number): SportsTextureSet {
   volleyballCourtMap.colorSpace = THREE.SRGBColorSpace;
   volleyballCourtMap.anisotropy = anisotropy;
 
+  // 13. Full Regulation 11-a-Side Football Pitch (44m x 68m aspect, horizontal or vertical along Z)
+  const fpc = document.createElement('canvas');
+  fpc.width = 1024;
+  fpc.height = 1024;
+  const fpctx = fpc.getContext('2d')!;
+  // Outer darker run-off apron
+  fpctx.fillStyle = '#1b532c';
+  fpctx.fillRect(0, 0, 1024, 1024);
+  // 14 mowed grass stripes along pitch length (Z)
+  const pxL = 74;
+  const pxR = 950;
+  const pzT = 56;
+  const pzB = 968;
+  const pW = pxR - pxL;
+  const pL = pzB - pzT;
+  const stripes = 14;
+  for (let i = 0; i < stripes; i += 1) {
+    fpctx.fillStyle = i % 2 === 0 ? '#2f8a47' : '#26753b';
+    fpctx.fillRect(pxL, pzT + (i * pL) / stripes, pW, pL / stripes + 1);
+  }
+  for (let i = 0; i < 16000; i += 1) {
+    const x = pxL + hash2D(i * 0.63, i * 1.19) * pW;
+    const y = pzT + hash2D(i * 1.41, i * 0.57) * pL;
+    fpctx.fillStyle = i % 2 === 0 ? 'rgba(205,255,175,0.05)' : 'rgba(10,40,16,0.07)';
+    fpctx.fillRect(x, y, 2, 2);
+  }
+  fpctx.strokeStyle = 'rgba(248,250,252,0.94)';
+  fpctx.lineWidth = 6;
+  // Touchlines & goal lines
+  fpctx.strokeRect(pxL, pzT, pW, pL);
+  // Halfway line & center circle
+  const midZ = (pzT + pzB) * 0.5;
+  fpctx.beginPath();
+  fpctx.moveTo(pxL, midZ);
+  fpctx.lineTo(pxR, midZ);
+  fpctx.stroke();
+  fpctx.beginPath();
+  fpctx.arc(512, midZ, 94, 0, Math.PI * 2);
+  fpctx.stroke();
+  fpctx.fillStyle = '#f8fafc';
+  fpctx.beginPath();
+  fpctx.arc(512, midZ, 7, 0, Math.PI * 2);
+  fpctx.fill();
+  // Top (Away) & Bottom (Home) penalty boxes, 6-yard boxes, spots, and D-arcs
+  const penW = pW * 0.59;
+  const penH = pL * 0.16;
+  const sixW = pW * 0.27;
+  const sixH = pL * 0.056;
+  // Away (top)
+  fpctx.strokeRect(512 - penW / 2, pzT, penW, penH);
+  fpctx.strokeRect(512 - sixW / 2, pzT, sixW, sixH);
+  fpctx.beginPath();
+  fpctx.arc(512, pzT + pL * 0.11, 6, 0, Math.PI * 2);
+  fpctx.fill();
+  fpctx.beginPath();
+  fpctx.arc(512, pzT + pL * 0.11, 78, 0.22 * Math.PI, 0.78 * Math.PI);
+  fpctx.stroke();
+  // Home (bottom)
+  fpctx.strokeRect(512 - penW / 2, pzB - penH, penW, penH);
+  fpctx.strokeRect(512 - sixW / 2, pzB - sixH, sixW, sixH);
+  fpctx.beginPath();
+  fpctx.arc(512, pzB - pL * 0.11, 6, 0, Math.PI * 2);
+  fpctx.fill();
+  fpctx.beginPath();
+  fpctx.arc(512, pzB - pL * 0.11, 78, 1.22 * Math.PI, 1.78 * Math.PI);
+  fpctx.stroke();
+  // Corner arcs
+  const cR = 20;
+  fpctx.beginPath(); fpctx.arc(pxL, pzT, cR, 0, Math.PI / 2); fpctx.stroke();
+  fpctx.beginPath(); fpctx.arc(pxR, pzT, cR, Math.PI / 2, Math.PI); fpctx.stroke();
+  fpctx.beginPath(); fpctx.arc(pxR, pzB, cR, Math.PI, Math.PI * 1.5); fpctx.stroke();
+  fpctx.beginPath(); fpctx.arc(pxL, pzB, cR, Math.PI * 1.5, Math.PI * 2); fpctx.stroke();
+
+  const soccerFullPitchMap = new THREE.CanvasTexture(fpc);
+  soccerFullPitchMap.colorSpace = THREE.SRGBColorSpace;
+  soccerFullPitchMap.anisotropy = anisotropy;
+
+  // 14. Full Regulation 5v5 Hardwood Basketball Court (15m x 28m aspect)
+  const bfc = document.createElement('canvas');
+  bfc.width = 1024;
+  bfc.height = 1024;
+  const bfctx = bfc.getContext('2d')!;
+  bfctx.fillStyle = '#0f2942';
+  bfctx.fillRect(0, 0, 1024, 1024);
+  const bxL = 136;
+  const bxR = 888;
+  const bzT = 56;
+  const bzB = 968;
+  const bcW = bxR - bxL;
+  const bcL = bzB - bzT;
+  // Polished maple wood planks
+  for (let row = 0; row < 48; row += 1) {
+    const shade = 198 + Math.round((hash2D(row, 1.7) - 0.5) * 26);
+    bfctx.fillStyle = `rgb(${shade}, ${Math.round(shade * 0.72)}, ${Math.round(shade * 0.42)})`;
+    bfctx.fillRect(bxL, bzT + (row * bcL) / 48, bcW, bcL / 48 + 1);
+  }
+  bfctx.strokeStyle = 'rgba(110, 62, 22, 0.2)';
+  bfctx.lineWidth = 2;
+  for (let col = bxL; col < bxR; col += 32) {
+    bfctx.beginPath();
+    bfctx.moveTo(col, bzT);
+    bfctx.lineTo(col, bzB);
+    bfctx.stroke();
+  }
+  // Painted keys (both ends)
+  const keyW = bcW * 0.34;
+  const keyH = bcL * 0.205;
+  bfctx.fillStyle = '#1d4ed8';
+  bfctx.fillRect(512 - keyW / 2, bzT, keyW, keyH);
+  bfctx.fillStyle = '#b91c1c';
+  bfctx.fillRect(512 - keyW / 2, bzB - keyH, keyW, keyH);
+  // Crisp white court lines
+  bfctx.strokeStyle = '#f8fafc';
+  bfctx.lineWidth = 7;
+  bfctx.strokeRect(bxL, bzT, bcW, bcL);
+  bfctx.beginPath();
+  bfctx.moveTo(bxL, 512);
+  bfctx.lineTo(bxR, 512);
+  bfctx.stroke();
+  // Center jump circle & logo
+  bfctx.fillStyle = '#0f172a';
+  bfctx.beginPath();
+  bfctx.arc(512, 512, 72, 0, Math.PI * 2);
+  bfctx.fill();
+  bfctx.stroke();
+  bfctx.fillStyle = '#facc15';
+  bfctx.font = '900 32px sans-serif';
+  bfctx.textAlign = 'center';
+  bfctx.fillText('UMSW', 512, 523);
+  // Keys & free-throw circles
+  bfctx.strokeRect(512 - keyW / 2, bzT, keyW, keyH);
+  bfctx.strokeRect(512 - keyW / 2, bzB - keyH, keyW, keyH);
+  bfctx.beginPath(); bfctx.arc(512, bzT + keyH, 68, 0, Math.PI * 2); bfctx.stroke();
+  bfctx.beginPath(); bfctx.arc(512, bzB - keyH, 68, 0, Math.PI * 2); bfctx.stroke();
+  // 3-point arcs
+  bfctx.beginPath(); bfctx.arc(512, bzT + 50, 265, 0.14 * Math.PI, 0.86 * Math.PI); bfctx.stroke();
+  bfctx.beginPath(); bfctx.arc(512, bzB - 50, 265, 1.14 * Math.PI, 1.86 * Math.PI); bfctx.stroke();
+
+  const basketballFullCourtMap = new THREE.CanvasTexture(bfc);
+  basketballFullCourtMap.colorSpace = THREE.SRGBColorSpace;
+  basketballFullCourtMap.anisotropy = anisotropy;
+
+  // 15. Pro Squash Beechwood Parquet Floor (6.4m x 9.75m regulation proportions)
+  const sqc = document.createElement('canvas');
+  sqc.width = 1024;
+  sqc.height = 1024;
+  const sqctx = sqc.getContext('2d')!;
+  for (let col = 0; col < 32; col += 1) {
+    const shade = 216 + Math.round((hash2D(col, 3.1) - 0.5) * 20);
+    sqctx.fillStyle = `rgb(${shade}, ${Math.round(shade * 0.78)}, ${Math.round(shade * 0.5)})`;
+    sqctx.fillRect((col * 1024) / 32, 0, 1024 / 32 + 1, 1024);
+  }
+  sqctx.strokeStyle = 'rgba(130, 82, 34, 0.18)';
+  sqctx.lineWidth = 2;
+  for (let y = 0; y < 1024; y += 64) {
+    sqctx.beginPath();
+    sqctx.moveTo(0, y);
+    sqctx.lineTo(1024, y);
+    sqctx.stroke();
+  }
+  // Official Red Squash Floor Lines: short line at 5.44m from front (56% back)
+  const shortLineY = Math.round(1024 * 0.56);
+  const boxSize = Math.round(1024 * 0.22); // ~1.6m square service boxes
+  sqctx.strokeStyle = '#dc2626';
+  sqctx.lineWidth = 10;
+  // Short line
+  sqctx.beginPath();
+  sqctx.moveTo(0, shortLineY);
+  sqctx.lineTo(1024, shortLineY);
+  // Half-court line from short line to back wall
+  sqctx.moveTo(512, shortLineY);
+  sqctx.lineTo(512, 1024);
+  sqctx.stroke();
+  // Left & Right service boxes
+  sqctx.strokeRect(8, shortLineY, boxSize, boxSize);
+  sqctx.strokeRect(1024 - boxSize - 8, shortLineY, boxSize, boxSize);
+  // Out-border frame
+  sqctx.strokeRect(4, 4, 1016, 1016);
+
+  const squashFloorMap = new THREE.CanvasTexture(sqc);
+  squashFloorMap.colorSpace = THREE.SRGBColorSpace;
+  squashFloorMap.anisotropy = anisotropy;
+
   return {
     tennisCourtMap,
     tennisCourtNormal,
     netAlphaMap,
     basketballCourtMap,
+    basketballFullCourtMap,
     basketballLeatherMap,
     soccerPitchMap,
+    soccerFullPitchMap,
     soccerBallMap,
+    squashFloorMap,
     golfFairwayMap,
     golfGreenMap,
     badmintonCourtMap,
@@ -515,9 +704,12 @@ export function createSportsTextures(maxAnisotropy: number): SportsTextureSet {
       tennisCourtNormal.dispose();
       netAlphaMap.dispose();
       basketballCourtMap.dispose();
+      basketballFullCourtMap.dispose();
       basketballLeatherMap.dispose();
       soccerPitchMap.dispose();
+      soccerFullPitchMap.dispose();
       soccerBallMap.dispose();
+      squashFloorMap.dispose();
       golfFairwayMap.dispose();
       golfGreenMap.dispose();
       badmintonCourtMap.dispose();

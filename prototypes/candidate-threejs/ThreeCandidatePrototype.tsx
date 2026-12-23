@@ -12,7 +12,10 @@ import {
   Coins,
   Globe,
   HelpCircle,
+  LayoutGrid,
   Moon,
+  Pause,
+  Play,
   RotateCcw,
   ShoppingBag,
   Sliders,
@@ -31,17 +34,21 @@ import { createGolfGame } from './sports/golfGame';
 import { createSoccerGame } from './sports/soccerGame';
 import { createTennisGame } from './sports/tennisGame';
 import { createVolleyballGame } from './sports/volleyballGame';
+import { createSquashGame } from './sports/squashGame';
 import {
+  AI_OPPONENT_NAMES,
   applyEquippedItemToAppearance,
   createDefaultProfile,
   PlayerCareerData,
   StoreItem,
 } from './sportsCatalog';
+import { HubTab, PlatformHubModal } from './PlatformHubModal';
 import { DrawerTab, SportsHubDrawers } from './SportsHubDrawers';
 import { createSportsTextures } from './sportsTextures';
 import { createSharedStadiumEnvironment, STADIUM_PRESETS, StadiumLightingConfig } from './sportsWorld';
 import {
   DifficultyLevel,
+  GraphicsQuality,
   InputState,
   SportButtonDef,
   SportGameModule,
@@ -74,33 +81,37 @@ import {
   TournamentRecord,
 } from '../../src/firebase/service';
 
-const SPORTS_LIST: Array<{ id: SportId; label: string }> = [
-  { id: 'tennis', label: 'Tennis' },
-  { id: 'soccer', label: 'Football' },
-  { id: 'basketball', label: 'Basketball' },
-  { id: 'badminton', label: 'Badminton' },
-  { id: 'volleyball', label: 'Volleyball' },
-  { id: 'golf', label: 'Golf' },
+const SPORTS_LIST: Array<{ id: SportId; label: string; badge: string; desc: string }> = [
+  { id: 'soccer', label: 'Football', badge: '11v11', desc: 'Full-pitch match, offside, cards, corners & stats' },
+  { id: 'basketball', label: 'Basketball', badge: '5v5', desc: 'Full-court 4 quarters, shot clock, fouls & overtime' },
+  { id: 'tennis', label: 'Tennis', badge: 'Singles', desc: 'Official serving, Love-15-30-40, deuce, lets & tie-breaks' },
+  { id: 'squash', label: 'Squash', badge: 'Enclosed', desc: 'Pro glass court, tin/out lines, boasts, drops & lets' },
+  { id: 'badminton', label: 'Badminton', badge: '21-pt', desc: 'Aerodynamic shuttlecock drag, clears, smashes & drops' },
+  { id: 'volleyball', label: 'Volleyball', badge: '2v2', desc: '3-touch rallies, spikes, blocks, digs & rotation' },
+  { id: 'golf', label: 'Golf', badge: 'Course', desc: 'Wind physics, club selection, loft & putting' },
 ];
 
 const INITIAL_HUD: SportHudState = {
-  sport: 'tennis',
-  primaryLabel: 'YOU (0S 0G)',
-  primaryScore: 'Love',
-  secondaryLabel: 'OPP (0S 0G)',
-  secondaryScore: 'Love',
-  metaLabel: 'SERVE 1',
-  metaValue: 'DEUCE • R0',
-  statusTag: 'Stay behind baseline in blue lane',
-  callout: '1ST SERVE — DEUCE',
+  sport: 'soccer',
+  primaryLabel: 'HOME',
+  primaryScore: '0',
+  secondaryLabel: 'AWAY',
+  secondaryScore: '0',
+  metaLabel: '1ST HALF',
+  metaValue: '00:00',
+  statusTag: '11v11 • FWD • Diff: Professional',
+  callout: '1ST HALF KICK-OFF! 11v11 MATCH',
   calloutTone: 'sky',
-  actionLabel: 'SERVE',
+  actionLabel: 'SHOOT',
   buttons: [
-    { id: 'primary', label: 'SERVE', subLabel: '1st', hotkey: 'Space', tone: 'amber', holdable: true },
+    { id: 'primary', label: 'SHOOT', subLabel: 'Power', hotkey: 'Space', tone: 'amber', holdable: true },
+    { id: 'secondary', label: 'PASS', subLabel: 'Short', hotkey: 'E', tone: 'emerald' },
+    { id: 'tertiary', label: 'THROUGH', subLabel: 'Lead', hotkey: 'F', tone: 'sky' },
+    { id: 'quinary', label: 'SWITCH', subLabel: 'Player', hotkey: 'Q', tone: 'rose' },
   ],
-  hint: 'Move: WASD / Stick  •  Serve: Hold Space  •  Rally: FOREHAND (Space), BACKHAND (E), SMASH (F), LOB (C), DROP (Q)',
+  hint: 'Move: WASD / Stick  •  Sprint: Shift  •  SHOOT/TACKLE: Space  •  PASS: E  •  THROUGH: F  •  SLIDE: C  •  SWITCH: Q',
   powerCharge: null,
-  sweetSpot: [0.64, 0.88],
+  sweetSpot: [0.58, 0.86],
   streak: 0,
 };
 
@@ -221,10 +232,12 @@ export function ThreeCandidatePrototype() {
   const switchSportRef = useRef<((sport: SportId) => void) | null>(null);
   const resetFnRef = useRef<(() => void) | null>(null);
   const setTodFnRef = useRef<((preset: TimeOfDayPreset) => void) | null>(null);
+  const setQualityFnRef = useRef<((q: GraphicsQuality) => void) | null>(null);
+  const pausedRef = useRef(false);
   const activeJoyPointerId = useRef<number | null>(null);
   const saveTimerRef = useRef<number | null>(null);
 
-  const [activeSport, setActiveSport] = useState<SportId>('tennis');
+  const [activeSport, setActiveSport] = useState<SportId>('soccer');
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDayPreset>('golden');
   const [hud, setHud] = useState<SportHudState>(INITIAL_HUD);
   const [fps, setFps] = useState(0);
@@ -235,6 +248,14 @@ export function ThreeCandidatePrototype() {
   const [actionBtnDown, setActionBtnDown] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [dismissRotatePrompt, setDismissRotatePrompt] = useState(false);
+
+  // Pause -> Sports Selection -> Pre-Match Setup & Main Platform Hub flow
+  const [pauseMenuOpen, setPauseMenuOpen] = useState(false);
+  const [sportPickerOpen, setSportPickerOpen] = useState(false);
+  const [setupSport, setSetupSport] = useState<SportId | null>(null);
+  const [selectedOpponent, setSelectedOpponent] = useState<string>(AI_OPPONENT_NAMES.soccer[0]);
+  const [hubOpen, setHubOpen] = useState(false);
+  const [hubInitialTab, setHubInitialTab] = useState<HubTab>('sports');
 
   // Drawers & persistent player / store / tournament / multiplayer state
   const [openDrawer, setOpenDrawer] = useState<DrawerTab>(null);
@@ -260,7 +281,8 @@ export function ThreeCandidatePrototype() {
   const [activeRoom, setActiveRoom] = useState<MultiplayerRoomRecord | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardRecord[]>([]);
   const [matchHistory, setMatchHistory] = useState<MatchResultRecord[]>([]);
-  const [difficulty, setDifficulty] = useState<DifficultyLevel>('pro');
+  const [difficulty, setDifficulty] = useState<DifficultyLevel>('professional');
+  const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>('high');
   const [touchSensitivity, setTouchSensitivity] = useState(1.0);
   const [layoutPreset, setLayoutPreset] = useState<'standard' | 'compact' | 'lefty'>('standard');
 
@@ -307,6 +329,14 @@ export function ThreeCandidatePrototype() {
       games[id].setDifficulty?.(difficulty);
     });
   }, [difficulty]);
+
+  useEffect(() => {
+    setQualityFnRef.current?.(graphicsQuality);
+  }, [graphicsQuality]);
+
+  useEffect(() => {
+    pausedRef.current = pauseMenuOpen || sportPickerOpen || setupSport !== null || Boolean(openDrawer) || hubOpen;
+  }, [hubOpen, openDrawer, pauseMenuOpen, setupSport, sportPickerOpen]);
 
   // Startup connection check & Auth state listener
   useEffect(() => {
@@ -457,8 +487,79 @@ export function ThreeCandidatePrototype() {
   }, []);
 
   const handleSelectSport = useCallback((sport: SportId) => {
-    setActiveSport(sport);
-    switchSportRef.current?.(sport);
+    // Only allow switching via pause menu -> sport picker -> setup flow
+    setPauseMenuOpen(false);
+    setSportPickerOpen(false);
+    setSelectedOpponent(AI_OPPONENT_NAMES[sport][0]);
+    setSetupSport(sport);
+  }, []);
+
+  const handleConfirmStartSport = useCallback(() => {
+    if (!setupSport) return;
+    setActiveSport(setupSport);
+    switchSportRef.current?.(setupSport);
+    setSetupSport(null);
+    setPauseMenuOpen(false);
+    setSportPickerOpen(false);
+    pausedRef.current = false;
+  }, [setupSport]);
+
+  const handleOpenHub = useCallback((initial: HubTab = 'sports') => {
+    setOpenDrawer(null);
+    setPauseMenuOpen(false);
+    setSportPickerOpen(false);
+    setSetupSport(null);
+    setHubInitialTab(initial);
+    setHubOpen(true);
+  }, []);
+
+  const handleLaunchSportMode = useCallback(
+    (
+      sport: SportId,
+      modeId: string,
+      config?: { targetScore?: number; durationSec?: number; division?: string; opponentName?: string },
+    ) => {
+      if (config?.opponentName) setSelectedOpponent(config.opponentName);
+      setActiveSport(sport);
+      switchSportRef.current?.(sport);
+      gamesRef.current?.[sport]?.setMatchMode?.(modeId, {
+        targetScore: config?.targetScore,
+        durationSec: config?.durationSec,
+        division: config?.division,
+      });
+      setHubOpen(false);
+      setSetupSport(null);
+      setPauseMenuOpen(false);
+      setSportPickerOpen(false);
+      pausedRef.current = false;
+      flashMsg(`${sport === 'soccer' ? 'Football' : sport.toUpperCase()} • ${modeId.replace(/_/g, ' ').toUpperCase()}`);
+    },
+    [flashMsg],
+  );
+
+  const handleSpendCoins = useCallback(
+    (amount: number, reason: string): boolean => {
+      if (profile.coins < amount) return false;
+      handleUpdateProfile({ ...profile, coins: profile.coins - amount });
+      flashMsg(`Unlocked ${reason} (-${amount} coins)`);
+      return true;
+    },
+    [flashMsg, handleUpdateProfile, profile],
+  );
+
+  const handleRewardCoins = useCallback(
+    (amount: number) => {
+      handleUpdateProfile({ ...profile, coins: profile.coins + amount });
+      flashMsg(`+${amount} virtual coins earned!`);
+    },
+    [flashMsg, handleUpdateProfile, profile],
+  );
+
+  const handleOpenPause = useCallback(() => {
+    setOpenDrawer(null);
+    setSportPickerOpen(false);
+    setHubOpen(false);
+    setPauseMenuOpen(true);
   }, []);
 
   const handleTimeOfDay = useCallback((preset: TimeOfDayPreset) => {
@@ -545,14 +646,15 @@ export function ThreeCandidatePrototype() {
       badminton: createBadmintonGame(textures),
       volleyball: createVolleyballGame(textures),
       golf: createGolfGame(textures),
+      squash: createSquashGame(textures),
     };
     gamesRef.current = games;
     (Object.keys(games) as SportId[]).forEach((id) => {
-      games[id].group.visible = id === 'tennis';
+      games[id].group.visible = id === 'soccer';
       scene.add(games[id].group);
     });
 
-    let currentSportId: SportId = 'tennis';
+    let currentSportId: SportId = 'soccer';
 
     switchSportRef.current = (sport: SportId) => {
       currentSportId = sport;
@@ -619,8 +721,42 @@ export function ThreeCandidatePrototype() {
       envRT = nextEnv;
     };
 
+    let activeQuality: GraphicsQuality = 'high';
+    setQualityFnRef.current = (q: GraphicsQuality) => {
+      activeQuality = q;
+      const dpr = window.devicePixelRatio || 1;
+      const targetRatio = isSoftwareGl
+        ? 1
+        : q === 'low'
+          ? 0.75
+          : q === 'medium'
+            ? 1.0
+            : q === 'high'
+              ? Math.min(dpr, 1.5)
+              : Math.min(dpr, 2.0);
+      renderer.setPixelRatio(targetRatio);
+      renderer.shadowMap.enabled = !isSoftwareGl && q !== 'low';
+      if (composer) composer.setPixelRatio(targetRatio);
+      if (bloomPass) {
+        bloomPass.enabled = !isSoftwareGl && (q === 'high' || q === 'ultra');
+        bloomPass.strength = q === 'ultra' ? 0.34 : 0.22;
+      }
+      renderer.setSize(container.clientWidth || 800, container.clientHeight || 500);
+      if (composer) composer.setSize(container.clientWidth || 800, container.clientHeight || 500);
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.code === 'Escape' || (e.code === 'KeyP' && !e.repeat)) {
+        e.preventDefault();
+        setPauseMenuOpen((prev) => {
+          const next = !prev;
+          if (!next) setSportPickerOpen(false);
+          return next;
+        });
+        return;
+      }
+      if (pausedRef.current) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
         e.preventDefault();
       }
@@ -638,12 +774,6 @@ export function ThreeCandidatePrototype() {
       if (e.code === 'KeyC' && !e.repeat) inputRef.current.quaternaryPressed = true;
       if (e.code === 'KeyQ' && !e.repeat) inputRef.current.quinaryPressed = true;
       if (e.code === 'KeyR' && !e.repeat) handleReset();
-      if (e.code === 'Digit1' && !e.repeat) handleSelectSport('tennis');
-      if (e.code === 'Digit2' && !e.repeat) handleSelectSport('soccer');
-      if (e.code === 'Digit3' && !e.repeat) handleSelectSport('basketball');
-      if (e.code === 'Digit4' && !e.repeat) handleSelectSport('badminton');
-      if (e.code === 'Digit5' && !e.repeat) handleSelectSport('volleyball');
-      if (e.code === 'Digit6' && !e.repeat) handleSelectSport('golf');
       if (e.code === 'KeyH' && !e.repeat) setDockOpen((prev) => !prev);
     };
 
@@ -745,26 +875,28 @@ export function ThreeCandidatePrototype() {
         fpsAccum = 0;
       }
 
-      stadium.update(elapsed);
-      const nextHud = games[currentSportId].update(dt, elapsed, inputRef.current, camera, isSoftwareGl);
+      if (!pausedRef.current) {
+        stadium.update(elapsed);
+        const nextHud = games[currentSportId].update(dt, elapsed, inputRef.current, camera, isSoftwareGl);
 
-      // Clear single-frame edge triggers
-      inputRef.current.actionPressed = false;
-      inputRef.current.actionReleased = false;
-      inputRef.current.secondaryPressed = false;
-      inputRef.current.tertiaryPressed = false;
-      inputRef.current.quaternaryPressed = false;
-      inputRef.current.quinaryPressed = false;
+        // Clear single-frame edge triggers
+        inputRef.current.actionPressed = false;
+        inputRef.current.actionReleased = false;
+        inputRef.current.secondaryPressed = false;
+        inputRef.current.tertiaryPressed = false;
+        inputRef.current.quaternaryPressed = false;
+        inputRef.current.quinaryPressed = false;
 
-      if (composer) composer.render();
-      else renderer.render(scene, camera);
-
-      hudAccum += dt;
-      if (hudAccum >= 0.06 || nextHud.powerCharge !== null) {
-        hudAccum = 0;
-        setHud(nextHud);
-        setFps(currentFps);
+        hudAccum += dt;
+        if (hudAccum >= 0.06 || nextHud.powerCharge !== null) {
+          hudAccum = 0;
+          setHud(nextHud);
+          setFps(currentFps);
+        }
       }
+
+      if (composer && activeQuality !== 'low' && activeQuality !== 'medium') composer.render();
+      else renderer.render(scene, camera);
 
       afterDraw(tick);
     };
@@ -786,6 +918,7 @@ export function ThreeCandidatePrototype() {
       switchSportRef.current = null;
       resetFnRef.current = null;
       setTodFnRef.current = null;
+      setQualityFnRef.current = null;
       renderPass?.dispose();
       bloomPass?.dispose();
       gradePass?.dispose();
@@ -799,7 +932,7 @@ export function ThreeCandidatePrototype() {
       renderer.dispose();
       if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
     };
-  }, [handleReset, handleSelectSport, updateJoystickVisual]);
+  }, [handleReset, updateJoystickVisual]);
 
   const updateJoystickFromPointer = (clientX: number, clientY: number) => {
     const pad = joyPadRef.current;
@@ -860,12 +993,32 @@ export function ThreeCandidatePrototype() {
     >
       <div ref={mountRef} className="absolute inset-0 w-full h-full" />
 
-      {/* Top-Left Minimal Spec & Player Badge */}
+      {/* Top-Left Minimal Spec, Pause Trigger & Player Badge */}
       <div
         data-ui-control="true"
-        className="pointer-events-none absolute top-2.5 left-2.5 z-20 flex items-center gap-2 rounded-md border border-slate-200/35 bg-slate-950/86 px-2.5 py-1 text-[11px] font-mono text-slate-200 shadow-lg"
+        className="pointer-events-auto absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 rounded-md border border-slate-200/35 bg-slate-950/88 px-2 py-1 text-[11px] font-mono text-slate-200 shadow-lg"
       >
-        <span className="font-semibold text-amber-300 tracking-wider uppercase">{activeSport}</span>
+        <button
+          type="button"
+          data-testid="pause-btn"
+          onClick={handleOpenPause}
+          className="flex items-center gap-1 rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 hover:bg-slate-700"
+          title="Pause Match (Esc / P)"
+        >
+          <Pause className="h-3 w-3" />
+          <span className="hidden sm:inline">PAUSE</span>
+        </button>
+        <button
+          type="button"
+          data-testid="hub-btn"
+          onClick={() => handleOpenHub('sports')}
+          className="flex items-center gap-1 rounded bg-amber-500/90 px-1.5 py-0.5 text-[10px] font-black text-slate-950 hover:bg-amber-400"
+          title="Open Main Hub (Sports, Modes, Board Games, Tournaments, Social)"
+        >
+          <LayoutGrid className="h-3 w-3" />
+          <span className="hidden sm:inline">HUB</span>
+        </button>
+        <span className="font-semibold text-amber-300 tracking-wider uppercase">{activeSport === 'soccer' ? 'Football' : activeSport}</span>
         <span data-testid="hud-fps" className="text-emerald-300 tabular-nums">
           {fps} FPS
         </span>
@@ -1033,12 +1186,247 @@ export function ThreeCandidatePrototype() {
         onLeaveRoom={() => setActiveRoom(null)}
         difficulty={difficulty}
         onChangeDifficulty={setDifficulty}
+        graphicsQuality={graphicsQuality}
+        onChangeGraphicsQuality={setGraphicsQuality}
         touchSensitivity={touchSensitivity}
         onChangeSensitivity={setTouchSensitivity}
         layoutPreset={layoutPreset}
         onChangeLayoutPreset={setLayoutPreset}
         busyMsg={busyMsg}
       />
+
+      {/* Pause Menu Overlay (gates Sport Switching!) */}
+      {pauseMenuOpen && !sportPickerOpen && !setupSport && (
+        <div
+          data-ui-control="true"
+          className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-slate-950/82 p-4"
+        >
+          <div className="w-full max-w-xs space-y-2.5 rounded-lg border border-slate-500/60 bg-slate-900 p-5 text-center shadow-2xl">
+            <div className="text-sm font-black uppercase tracking-widest text-amber-300">Match Paused</div>
+            <div className="text-[11px] font-mono text-slate-300">
+              {activeSport === 'soccer' ? 'Football 11v11' : activeSport.toUpperCase()} • {hud.primaryScore} - {hud.secondaryScore}
+            </div>
+            <div className="flex flex-col gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPauseMenuOpen(false)}
+                className="flex items-center justify-center gap-1.5 rounded bg-emerald-400 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-300"
+              >
+                <Play className="h-3.5 w-3.5" />
+                Resume Match
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleReset();
+                  setPauseMenuOpen(false);
+                }}
+                className="flex items-center justify-center gap-1.5 rounded border border-amber-400/50 bg-slate-950 py-2 text-xs font-bold text-amber-300 hover:bg-slate-800"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Restart Match
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPauseMenuOpen(false);
+                  openDrawerTab('settings');
+                }}
+                className="flex items-center justify-center gap-1.5 rounded border border-slate-600 bg-slate-950 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+              >
+                <Sliders className="h-3.5 w-3.5" />
+                Match Settings
+              </button>
+              <button
+                type="button"
+                data-testid="open-sport-picker-btn"
+                onClick={() => handleOpenHub('sports')}
+                className="rounded border border-sky-400/60 bg-sky-950/60 py-2 text-xs font-bold text-sky-200 hover:bg-sky-900"
+              >
+                Change Sport &amp; Modes
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenHub('boardgames')}
+                className="rounded border border-amber-400/50 bg-slate-950 py-2 text-xs font-bold text-amber-300 hover:bg-slate-800"
+              >
+                Main Hub / Board Games / Social
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sports Selection Menu (only accessible from Pause / Results) */}
+      {sportPickerOpen && (
+        <div
+          data-ui-control="true"
+          className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-slate-950/88 p-4"
+        >
+          <div className="w-full max-w-xl space-y-3 rounded-lg border border-slate-500/60 bg-slate-900 p-5 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-black uppercase tracking-widest text-white">Select Sport</div>
+              <button
+                type="button"
+                onClick={() => setSportPickerOpen(false)}
+                className="rounded border border-slate-600 px-2.5 py-1 text-[10px] font-semibold text-slate-300 hover:text-white"
+              >
+                Back to Pause
+              </button>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {SPORTS_LIST.map((sp) => (
+                <button
+                  key={sp.id}
+                  type="button"
+                  data-testid={`sport-tab-${sp.id}`}
+                  onClick={() => handleSelectSport(sp.id)}
+                  className={`flex flex-col items-start gap-1 rounded-md border p-3 text-left transition-colors ${
+                    activeSport === sp.id
+                      ? 'border-emerald-400 bg-emerald-950/40'
+                      : 'border-slate-700 bg-slate-950 hover:border-sky-400'
+                  }`}
+                >
+                  <div className="flex w-full items-center justify-between">
+                    <span className="text-xs font-bold text-white">{sp.label}</span>
+                    <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[9px] text-amber-300">{sp.badge}</span>
+                  </div>
+                  <span className="text-[10px] leading-snug text-slate-400">{sp.desc}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pre-Match Setup Screen (when switching sports) */}
+      {setupSport && (
+        <div
+          data-ui-control="true"
+          className="pointer-events-auto absolute inset-0 z-40 flex items-center justify-center bg-slate-950/88 p-4"
+        >
+          <div className="w-full max-w-sm space-y-3 rounded-lg border border-sky-400/50 bg-slate-900 p-5 shadow-2xl">
+            <div className="text-sm font-black uppercase tracking-widest text-sky-300">
+              {setupSport === 'soccer' ? 'Football' : setupSport} Match Setup
+            </div>
+            <div className="space-y-2 text-xs">
+              <div className="flex justify-between text-slate-300">
+                <span>Your Athlete / Club</span>
+                <strong className="text-white">{profile.displayName}</strong>
+              </div>
+              <label className="block space-y-1">
+                <span className="text-[10px] uppercase text-slate-400">Opponent</span>
+                <select
+                  value={selectedOpponent}
+                  onChange={(e) => setSelectedOpponent(e.target.value)}
+                  className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                >
+                  {AI_OPPONENT_NAMES[setupSport].map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+              </label>
+              <div>
+                <div className="mb-1 text-[10px] uppercase text-slate-400">AI Difficulty</div>
+                <div className="grid grid-cols-2 gap-1">
+                  {(['beginner', 'amateur', 'professional', 'worldClass'] as DifficultyLevel[]).map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setDifficulty(d)}
+                      className={`rounded py-1 text-[10px] font-bold uppercase ${
+                        difficulty === d ? 'bg-emerald-400 text-slate-950' : 'border border-slate-700 bg-slate-950 text-slate-300'
+                      }`}
+                    >
+                      {d === 'worldClass' ? 'World Class' : d}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="mb-1 text-[10px] uppercase text-slate-400">Graphics Quality</div>
+                <div className="grid grid-cols-4 gap-1">
+                  {(['low', 'medium', 'high', 'ultra'] as GraphicsQuality[]).map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => setGraphicsQuality(q)}
+                      className={`rounded py-1 text-[10px] font-bold uppercase ${
+                        graphicsQuality === q ? 'bg-amber-400 text-slate-950' : 'border border-slate-700 bg-slate-950 text-slate-300'
+                      }`}
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setSetupSport(null)}
+                className="flex-1 rounded border border-slate-600 py-2 text-xs font-semibold text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="start-match-btn"
+                onClick={handleConfirmStartSport}
+                className="flex-1 rounded bg-emerald-400 py-2 text-xs font-black text-slate-950 hover:bg-emerald-300"
+              >
+                Start Match
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Post-Match Results & Stats Modal */}
+      {hud.roundOver && !pauseMenuOpen && !sportPickerOpen && !setupSport && (
+        <div
+          data-ui-control="true"
+          className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-slate-950/78 p-4"
+        >
+          <div className="w-full max-w-sm space-y-3 rounded-lg border border-amber-400/60 bg-slate-900 p-5 shadow-2xl">
+            <div className="text-center">
+              <div className="text-sm font-black uppercase tracking-widest text-amber-300">
+                {hud.winner === 'you' ? 'Victory!' : hud.winner === 'opp' ? 'Full-Time — Defeat' : 'Match Complete'}
+              </div>
+              <div className="mt-1 font-mono text-2xl font-black text-white">
+                {hud.primaryScore} — {hud.secondaryScore}
+              </div>
+            </div>
+            {hud.matchStats && hud.matchStats.length > 0 && (
+              <div className="divide-y divide-slate-800 rounded border border-slate-800 bg-slate-950/90 text-[11px]">
+                {hud.matchStats.map((st) => (
+                  <div key={st.label} className="grid grid-cols-3 px-2.5 py-1.5 font-mono">
+                    <span className="text-sky-300 font-bold">{st.you}</span>
+                    <span className="text-center text-slate-400 text-[10px]">{st.label}</span>
+                    <span className="text-right text-rose-300 font-bold">{st.opp}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleReset}
+                className="flex-1 rounded bg-emerald-400 py-2 text-xs font-bold text-slate-950"
+              >
+                Play Again
+              </button>
+              <button
+                type="button"
+                onClick={() => setSportPickerOpen(true)}
+                className="flex-1 rounded border border-sky-400/60 bg-slate-950 py-2 text-xs font-bold text-sky-200"
+              >
+                Change Sport
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Optional Controls Guide Popover */}
       {showHelp && (
@@ -1049,7 +1437,7 @@ export function ThreeCandidatePrototype() {
           <div className="font-semibold text-amber-300">Sport-Specific Controls</div>
           <div>{hud.hint}</div>
           <div className="text-slate-400 pt-1 border-t border-slate-800">
-            Keys <strong className="text-white">1–6</strong>: Switch Sport &nbsp;•&nbsp; <strong className="text-white">R</strong>: Reset Match &nbsp;•&nbsp; <strong className="text-white">H</strong>: Toggle Dock
+            <strong className="text-white">Esc / P</strong>: Pause &amp; Change Sport &nbsp;•&nbsp; <strong className="text-white">R</strong>: Restart &nbsp;•&nbsp; <strong className="text-white">H</strong>: Dock
           </div>
         </div>
       )}
@@ -1102,22 +1490,18 @@ export function ThreeCandidatePrototype() {
 
         {dockOpen && (
           <div className="flex flex-wrap items-center justify-center gap-1 rounded-md rounded-t-none border border-slate-400/45 bg-slate-950/92 px-2 py-1.5 shadow-xl">
-            <div className="flex flex-wrap items-center justify-center gap-1 border-r border-slate-700 pr-1.5">
-              {SPORTS_LIST.map((sp) => (
-                <button
-                  key={sp.id}
-                  type="button"
-                  data-testid={`sport-tab-${sp.id}`}
-                  onClick={() => handleSelectSport(sp.id)}
-                  className={`rounded px-2 py-1 text-[10px] font-semibold transition-colors ${
-                    activeSport === sp.id
-                      ? 'bg-emerald-400 text-slate-950'
-                      : 'border border-slate-700 bg-slate-900 text-slate-200 hover:text-white'
-                  }`}
-                >
-                  {sp.label}
-                </button>
-              ))}
+            <div className="flex items-center gap-1.5 border-r border-slate-700 pr-2">
+              <button
+                type="button"
+                onClick={handleOpenPause}
+                className="flex items-center gap-1 rounded bg-emerald-400 px-2.5 py-1 text-[10px] font-bold text-slate-950 hover:bg-emerald-300"
+              >
+                <Pause className="h-3 w-3" />
+                Pause / Sports
+              </button>
+              <span className="hidden md:inline text-[10px] font-mono text-slate-300 uppercase">
+                {graphicsQuality} • {difficulty}
+              </span>
             </div>
 
             <div className="flex items-center gap-1 border-r border-slate-700 pr-1.5">
@@ -1305,6 +1689,27 @@ export function ThreeCandidatePrototype() {
           {hud.buttons.map((b) => `${b.hotkey}:${b.label}`).join(' • ')}
         </span>
       </div>
+
+      {/* Comprehensive Pause-Gated Platform Hub */}
+      <PlatformHubModal
+        open={hubOpen}
+        initialTab={hubInitialTab}
+        activeSport={activeSport}
+        profile={profile}
+        difficulty={difficulty}
+        graphicsQuality={graphicsQuality}
+        timeOfDay={timeOfDay}
+        onClose={() => setHubOpen(false)}
+        onChangeDifficulty={setDifficulty}
+        onChangeGraphicsQuality={setGraphicsQuality}
+        onChangeTimeOfDay={handleTimeOfDay}
+        onLaunchSportMode={handleLaunchSportMode}
+        onSpendCoins={handleSpendCoins}
+        onRewardCoins={handleRewardCoins}
+        onOpenDrawer={(drawer) => openDrawerTab(drawer)}
+        onlineRoomCount={openRooms.length}
+        userSignedIn={Boolean(userEmail)}
+      />
     </div>
   );
 }
